@@ -43,13 +43,34 @@ static int64_t clock_ms(void) {
 	return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
-static void tui_apply(struct tui *t, const struct acts *acts) {
+static void tui_ip_query(struct tui *t, const struct act *x) {
+	static char out[LAUNCH_OUT + 1];
+	char line[PROTO_LINE], *argv[LAUNCH_ARGS], *save = NULL;
+	int argc = 0, status = -1;
+	snprintf(line, sizeof(line), "%s", x->line);
+	for (char *w = strtok_r(line, " ", &save); w && argc < LAUNCH_ARGS;
+	     w = strtok_r(NULL, " ", &save))
+		argv[argc++] = w;
+	out[0] = '\0';
+	if (!t->env->launch ||
+	    launch_run(t->env->launch, LAUNCH_IP, LAUNCH_CAPTURE, argc, argv, out,
+	               sizeof(out), &status) < 0 ||
+	    status != 0)
+		out[0] = '\0';
+	app_ip(&t->a, x->ip, out);
+}
+
+static void tui_apply(struct tui *t, struct acts *acts) {
 	for (int i = 0; i < acts->n; i++) {
-		const struct act *x = &acts->a[i];
+		struct act *x = &acts->a[i];
 		if (x->kind == ACT_QUIT)
 			t->quit = 1;
+		else if (x->kind == ACT_IP)
+			tui_ip_query(t, x);
 		else if (x->kind == ACT_SEND && netd_send(&t->nd, x->line) == 0)
 			model_sent(&t->a.m, x->req);
+		if (x->secret)
+			explicit_bzero(x->line, sizeof(x->line));
 	}
 	if (acts->n)
 		t->dirty = 1;
@@ -167,7 +188,10 @@ int tui_run(const struct run_env *env) {
 			rc = 0;
 			break;
 		}
-		int wait = t.sc.next_ms;
+		struct acts tick = {.n = 0};
+		app_tick(&t.a, t.now, &tick);
+		tui_apply(&t, &tick);
+		int wait = sooner(t.sc.next_ms, app_next_ms(&t.a, t.now));
 		if (t.nd.fd < 0)
 			wait = sooner(wait, (int)(t.nd.retry_at - t.now));
 		if (nkeys)
@@ -264,6 +288,9 @@ int tui_headless(const struct run_env *env, int w, int h) {
 			tui_key(&t, &k);
 		} else if (sscanf(line, "time %ld", &ms) == 1) {
 			t.now = ms;
+			struct acts tick = {.n = 0};
+			app_tick(&t.a, t.now, &tick);
+			tui_apply(&t, &tick);
 		} else if (!strcmp(line, "wait")) {
 			tui_wait(&t);
 		} else if (!strcmp(line, "show")) {

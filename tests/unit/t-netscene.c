@@ -1,0 +1,189 @@
+#include "app.c"
+#include "ipout.c"
+#include "keys.c"
+#include "model.c"
+#include "netmap.c"
+#include "netscene.c"
+#include "network.c"
+#include "proto.c"
+#include "scene.c"
+#include "screen.c"
+#include "test.h"
+#include "text.c"
+#include "width.c"
+
+#include "net-fixture.h"
+
+static struct app a;
+static struct scene sc;
+static char row[4096];
+
+static void start(int w, int h) {
+	app_init(&a, w, h);
+	a.m.online = 1;
+	fx_feed(&a.m, REQ_ALERTS, fx_alerts);
+	fx_feed(&a.m, REQ_STATUS, fx_status);
+	fx_feed(&a.m, REQ_NETWORKS, fx_networks);
+	struct acts out = {0};
+	struct key k = {.code = '1', .type = KEY_PRESS};
+	app_key(&a, &k, 0, &out);
+}
+
+static const char *at(int y) {
+	scene_row(&sc, y, row, sizeof(row));
+	return row;
+}
+
+static int has(int y, const char *s) { return strstr(at(y), s) != NULL; }
+
+static int find_row(const char *s) {
+	for (int y = 0; y < sc.h; y++)
+		if (has(y, s))
+			return y;
+	return -1;
+}
+
+static const struct layer *layer(int id) {
+	for (int i = 0; i < sc.nl; i++)
+		if (sc.l[i].id == id)
+			return &sc.l[i];
+	return NULL;
+}
+
+static void key(uint32_t code) {
+	struct acts out = {0};
+	struct key k = {.code = code, .type = KEY_PRESS};
+	app_key(&a, &k, 0, &out);
+}
+
+int main(void) {
+	CHECK(netscene_channel(2437) == 6 && netscene_channel(2484) == 14 &&
+	          netscene_channel(5180) == 36 && netscene_channel(5955) == 1 &&
+	          netscene_channel(900) == 0,
+	      "frequency to channel");
+
+	start(100, 24);
+	scene_build(&sc, &a, 3000);
+	CHECK(!strcmp(at(0), " icelink \xc2\xb7 Network"), "the section on top");
+	CHECK(!strncmp(at(1), " Interfaces   Virtual", 21), "the two tabs");
+	CHECK(!strncmp(at(3),
+	               " enp8s0 cable \xe2\x94\x80\xe2\x94\x80 100-casa ! "
+	               "\xe2\x94\x80\xe2\x94\x80 internet direct",
+	               strlen(" enp8s0 cable ── 100-casa ! ── internet direct")),
+	      "a cable branch to internet, with the alert");
+	CHECK(!strncmp(at(5),
+	               " wlp3s0 wifi \xe2\x94\x80\xe2\x94\x80\xe2\x94\x80 cafe ",
+	               strlen(" wlp3s0 wifi ─── cafe ")),
+	      "the wifi branch lines up its columns");
+	CHECK(has(6, "\xe2\x94\x9c Casa Ana   \xe2\x96\x82"),
+	      "a found one hangs from it, bars in a column");
+	CHECK(has(7, "\xe2\x94\x9c Libre      ") && has(7, " open"),
+	      "an open one says so");
+	CHECK(has(12, "\xe2\x94\x94 +1 more"), "the rest closes the tree");
+	CHECK(find_row("Old") < 0, "the seventh is not shown");
+	CHECK(has(4, "enp8s0") && has(5, "cable, connected") &&
+	          has(6, "d disconnect"),
+	      "the card of the cursor, with its keys");
+	CHECK(has(23, "hjkl move"), "the keys of the section below");
+
+	const struct layer *cards = layer(LAYER_CARDS), *card = layer(LAYER_CARD);
+	CHECK(cards && cards->row == 3 && cards->col == 0 && cards->n == 13,
+	      "a small card for every node in one layer");
+	CHECK(card && !card->above && card->n == 1, "the big card is a layer");
+	CHECK(cards && !strcmp(sc.s[cards->first].line, "focus") &&
+	          !strcmp(sc.s[cards->first + 1].line, "border"),
+	      "the cursor has the focus");
+
+	const struct zone *z = scene_zone(&sc, 3, 3);
+	CHECK(z && z->kind == ZONE_NODE && z->ref == 0, "a node is a zone");
+	z = scene_zone(&sc, 16, 1);
+	CHECK(z && z->kind == ZONE_TAB && z->ref == 1, "a tab is a zone");
+	z = scene_zone(&sc, card->col + 2, card->row + 1);
+	CHECK(z && z->kind == ZONE_NONE, "the card takes its clicks");
+
+	snprintf(a.net.cur, sizeof(a.net.cur), "i:wlp3s0");
+	scene_build(&sc, &a, 3000);
+	int r = find_row("last search");
+	CHECK(r >= 0 && has(r, "last search 15 s ago"),
+	      "the age of the list grows with the time");
+	CHECK(find_row("s search") >= 0, "a wifi interface can search");
+	a.net.nscanning = 1;
+	snprintf(a.net.scanning[0], MODEL_NAME, "wlp3s0");
+	scene_build(&sc, &a, 3000);
+	CHECK(has(5, "wlp3s0 wifi, searching") && find_row("  searching") >= 0,
+	      "while it searches, its card says so");
+	a.net.nscanning = 0;
+
+	snprintf(a.m.ifs[1].radio, sizeof(a.m.ifs[1].radio), "airplane");
+	scene_build(&sc, &a, 3000);
+	CHECK(has(5, "wlp3s0 wifi, airplane") && find_row("radio airplane") >= 0 &&
+	          find_row("w airplane") >= 0,
+	      "the airplane mode is on its card");
+	snprintf(a.m.ifs[1].radio, sizeof(a.m.ifs[1].radio), "on");
+
+	snprintf(a.net.cur, sizeof(a.net.cur), "f:wlp3s0:Uni");
+	scene_build(&sc, &a, 3000);
+	CHECK(find_row("enterprise is not supported yet") >= 0,
+	      "an enterprise card says it is not supported");
+	snprintf(a.net.cur, sizeof(a.net.cur), "f:wlp3s0:02:00:00:00:07:00");
+	scene_build(&sc, &a, 3000);
+	CHECK(find_row("hidden, bssid 02:00:00:00:07:00") >= 0,
+	      "a hidden card says it is hidden");
+
+	snprintf(a.net.cur, sizeof(a.net.cur), "f:wlp3s0:Hotel%%20Sol");
+	key(KEY_ENTER);
+	key('a');
+	key('b');
+	scene_build(&sc, &a, 3000);
+	r = find_row("password");
+	CHECK(r == 10 && has(r, "password \xe2\x97\x8f\xe2\x97\x8f") &&
+	          !has(r, "ab"),
+	      "the field is beside its network, a dot each");
+	CHECK(layer(LAYER_FIELD) && !layer(LAYER_CARD), "it replaces the card");
+	CHECK(has(23, "hold Ctrl+R show"), "and says its keys");
+	a.net.field.show = 1;
+	scene_build(&sc, &a, 3000);
+	CHECK(has(10, "password ab"), "Ctrl+R held shows it");
+	key(KEY_ESC);
+
+	a.net.msg_err = 1;
+	snprintf(a.net.msg, sizeof(a.net.msg), "key passphrase too short");
+	scene_build(&sc, &a, 3000);
+	CHECK(has(22, "key passphrase too short") &&
+	          sc.cells[22 * sc.w + 1].fg == FG_RED,
+	      "an error is said in red");
+	a.net.msg[0] = '\0';
+
+	start(50, 24);
+	snprintf(a.net.cur, sizeof(a.net.cur), "f:wlp3s0:Libre");
+	scene_build(&sc, &a, 3000);
+	CHECK(has(9, "  Libre") && has(10, "bssid 02:00:00:00:06:00"),
+	      "a narrow window puts the card below");
+
+	start(100, 10);
+	snprintf(a.net.cur, sizeof(a.net.cur), "m:wlp3s0");
+	scene_build(&sc, &a, 3000);
+	CHECK(find_row("+1 more") >= 3 && find_row("+1 more") < 8 &&
+	          has(1, "more above"),
+	      "a long map follows the cursor");
+
+	start(100, 24);
+	key(KEY_TAB);
+	app_ip(&a, IP_LINKS,
+	       "3 - docker0 DOWN 02:42:ac:11:00:01 ethernet <> kind bridge by "
+	       "docker (deduced)\n"
+	       "4 - veth1 UP 7a:1c:00:00:00:02 ethernet <> master docker0 kind "
+	       "veth by docker (deduced)\n");
+	app_ip(&a, IP_ADDRS, "docker0:\n\t172.17.0.1/16 global\n");
+	scene_build(&sc, &a, 3000);
+	CHECK(has(3, "docker0 bridge 172.17.0.1/16"), "a virtual one, its address");
+	CHECK(has(4, "\xe2\x94\x94 veth1 veth"), "what is joined to it hangs");
+	CHECK(find_row("made by docker (deduced)") >= 0,
+	      "its card says who made it");
+	a.net.nvirt = 0;
+	scene_build(&sc, &a, 3000);
+	CHECK(has(3, "no virtual interfaces"), "none, it says so");
+
+	scene_free(&sc);
+	return test_summary();
+}

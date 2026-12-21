@@ -1,0 +1,32 @@
+> SUBSCRIBE
+OK
+> ALERTS
+OK
+> STATUS
+iface enp8s0 state connected profile 100-casa address 10.79.0.100/24 trusted yes override - alert - ssid - bssid - radio -
+iface wlp3s0 state connected profile 500-cafe address 10.80.0.119/24 trusted no override - alert - ssid cafe bssid 02:00:00:00:01:00 radio on
+OK
+> NETWORKS
+scan wlp3s0 age 12
+network wlp3s0 ssid cafe bssid 02:00:00:00:01:00 freq 2437 signal -48 security wpa2 profile 500-cafe
+network wlp3s0 ssid Casa%20Ana bssid 02:00:00:00:04:00 freq 2462 signal -80 security wpa3 profile 510-ana
+network wlp3s0 ssid Libre bssid 02:00:00:00:03:00 freq 2412 signal -60 security open profile -
+network wlp3s0 ssid Hotel%20Sol bssid 02:00:00:00:02:00 freq 5180 signal -70 security wpa2 profile -
+OK
+> SCAN wlp3s0
+OK
+event scan wlp3s0
+> PROFILE-NEW interface wlp3s0 ssid Libre
+profile 500-libre interface wlp3s0 autoconnect yes trusted no ssid Libre security open
+OK
+> CONNECT 500-libre wlp3s0
+OK
+> PROFILE-NEW interface wlp3s0 ssid Hotel%20Sol passphrase secret%2012
+profile 520-hotel-sol interface wlp3s0 autoconnect yes trusted no ssid Hotel%20Sol security wpa2
+OK
+> CONNECT 520-hotel-sol wlp3s0
+OK
+> DISCONNECT enp8s0
+OK
+> AIRPLANE on
+OK

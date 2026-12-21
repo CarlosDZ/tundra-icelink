@@ -57,5 +57,15 @@ int scene_build(struct scene *sc, const struct app *a, int64_t now);
 void scene_free(struct scene *sc);
 const struct zone *scene_zone(const struct scene *sc, int x, int y);
 int scene_row(const struct scene *sc, int y, char *out, size_t size);
+int scene_put(struct scene *sc, int x, int y, const char *s, int attr, int fg);
+int scene_width(const char *s);
+void scene_right(struct scene *sc, int y, const char *s, int attr, int fg);
+struct layer *scene_layer(struct scene *sc, int id, int above, int col,
+                          int row);
+void scene_rect(struct scene *sc, struct layer *l, int x, int y, int w, int h,
+                int radius, const char *fill, const char *line, int px);
+void scene_zone_add(struct scene *sc, struct box b, enum zone_kind kind,
+                    int ref);
+int scene_blink(struct scene *sc, int64_t now);
 
 #endif

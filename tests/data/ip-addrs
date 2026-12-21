@@ -1,0 +1,7 @@
+enp8s0:
+	10.79.0.100/24 global dynamic
+docker0:
+	172.17.0.1/16 global
+wg0:
+	10.66.0.2/32 global
+		[no broadcast]  valid_lifetime forever  preferred_lifetime forever

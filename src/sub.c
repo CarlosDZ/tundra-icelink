@@ -1,63 +1,10 @@
 #include "sub.h"
 
-#include <poll.h>
 #include <stdio.h>
 #include <string.h>
-#include <time.h>
 
-#include "netd.h"
-
-#define SUB_WAIT_MS 5000
-
-struct call {
-	struct netd nd;
-	struct model m;
-};
-
-static void call_line(void *data, const char *line) {
-	struct call *c = data;
-	model_line(&c->m, line);
-}
-
-static int call_open(struct call *c, const char *path) {
-	netd_init(&c->nd, path);
-	model_init(&c->m);
-	if (netd_connect(&c->nd, 0) < 0) {
-		fprintf(stderr, "icelink: tundra-networkd does not answer\n");
-		return -1;
-	}
-	c->m.online = 1;
-	return 0;
-}
-
-static int call_send(struct call *c, enum req r, const char *line) {
-	if (netd_send(&c->nd, line) < 0) {
-		fprintf(stderr, "icelink: tundra-networkd closed the connection\n");
-		return -1;
-	}
-	model_sent(&c->m, r);
-	return 0;
-}
-
-static int call_wait(struct call *c) {
-	while (c->m.npending) {
-		struct pollfd p = {c->nd.fd, POLLIN, 0};
-		int r = poll(&p, 1, SUB_WAIT_MS);
-		if (r == 0) {
-			fprintf(stderr, "icelink: tundra-networkd does not answer\n");
-			return -1;
-		}
-		if (r < 0 || netd_read(&c->nd, call_line, c) < 0) {
-			fprintf(stderr, "icelink: tundra-networkd closed the connection\n");
-			return -1;
-		}
-	}
-	if (c->m.error[0]) {
-		fprintf(stderr, "icelink: %s\n", c->m.error);
-		return -1;
-	}
-	return 0;
-}
+#include "call.h"
+#include "subnet.h"
 
 void sub_status_format(const struct model *m, struct buf *out) {
 	for (int i = 0; i < m->nif; i++) {
@@ -90,12 +37,18 @@ static int sub_status(const struct run_env *env, char **args, int n) {
 			fwrite(out.s, 1, out.n, stdout);
 	}
 	buf_free(&out);
-	netd_close(&c.nd);
+	call_close(&c);
 	return rc;
 }
 
 const struct sub subs[] = {
     {"status", "", 0, 0, 0, sub_status},
+    {"networks", "[interface]", 0, 1, 0, subnet_networks},
+    {"scan", "[interface]", 0, 1, 0, subnet_scan},
+    {"connect", "<name> [interface]", 1, 2, 0, subnet_connect},
+    {"disconnect", "<interface>", 1, 1, 0, subnet_disconnect},
+    {"wifi", "on|off", 1, 1, 0, subnet_wifi},
+    {"virtual", "", 0, 0, 0, subnet_virtual},
 };
 
 const int nsubs = (int)(sizeof(subs) / sizeof(subs[0]));

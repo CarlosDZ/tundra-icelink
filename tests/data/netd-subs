@@ -1,0 +1,39 @@
+> SUBSCRIBE
+OK
+> PROFILES
+profile 100-casa interface enp8s0 autoconnect yes trusted yes ssid - security - mac - tor -
+profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac - tor -
+profile 510-cafe interface wlp3s0 autoconnect no trusted no ssid cafe%202 security wpa2 mac - tor -
+profile roto invalid key dns -- line 6: invalid dns: x
+OK
+> NETWORKS
+scan wlp3s0 age 12
+network wlp3s0 ssid cafe bssid 02:00:00:00:01:00 freq 2437 signal -48 security wpa2 profile 500-cafe
+network wlp3s0 ssid Libre bssid 02:00:00:00:03:00 freq 2412 signal -60 security open profile -
+network wlp3s0 ssid Hotel%20Sol bssid 02:00:00:00:02:00 freq 5180 signal -70 security wpa2 profile -
+network wlp3s0 ssid Uni bssid 02:00:00:00:05:00 freq 2437 signal -55 security enterprise profile -
+OK
+> NETWORKS wlp3s0
+scan wlp3s0 age 0
+network wlp3s0 ssid Libre bssid 02:00:00:00:03:00 freq 2412 signal -60 security open profile -
+OK
+> SCAN wlp3s0
+OK
+event scan wlp4s0
+event scan wlp3s0
+> CONNECT 100-casa
+OK
+> PROFILE-NEW interface wlp3s0 ssid Libre
+profile 500-libre interface wlp3s0 ssid Libre security open passphrase - address dhcp gateway - dns lease autoconnect yes trusted no mac - tor - bridge -
+OK
+> CONNECT 500-libre wlp3s0
+OK
+> PROFILE-NEW interface wlp3s0 ssid Hotel%20Sol passphrase secret%2012
+profile 520-hotel-sol interface wlp3s0 ssid Hotel%20Sol security wpa2 passphrase set address dhcp gateway - dns lease autoconnect yes trusted no mac - tor - bridge -
+OK
+> CONNECT 520-hotel-sol wlp3s0
+OK
+> DISCONNECT enp8s0
+OK
+> AIRPLANE on
+OK

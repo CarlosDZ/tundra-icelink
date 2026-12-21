@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "netscene.h"
 #include "text.h"
 #include "width.h"
 
@@ -34,8 +35,7 @@ void scene_free(struct scene *sc) {
 	memset(sc, 0, sizeof(*sc));
 }
 
-static int sc_put(struct scene *sc, int x, int y, const char *s, int attr,
-                  int fg) {
+int scene_put(struct scene *sc, int x, int y, const char *s, int attr, int fg) {
 	if (y < 0 || y >= sc->h)
 		return x;
 	size_t n = strlen(s);
@@ -74,14 +74,14 @@ static int sc_put(struct scene *sc, int x, int y, const char *s, int attr,
 	return x;
 }
 
-static int sc_width(const char *s) { return text_width(s, strlen(s)); }
+int scene_width(const char *s) { return text_width(s, strlen(s)); }
 
-static void sc_right(struct scene *sc, int y, const char *s, int attr, int fg) {
-	sc_put(sc, sc->w - 1 - sc_width(s), y, s, attr, fg);
+void scene_right(struct scene *sc, int y, const char *s, int attr, int fg) {
+	scene_put(sc, sc->w - 1 - scene_width(s), y, s, attr, fg);
 }
 
-static struct layer *sc_layer(struct scene *sc, int id, int above, int col,
-                              int row) {
+struct layer *scene_layer(struct scene *sc, int id, int above, int col,
+                          int row) {
 	if (sc->nl == SCENE_LAYERS)
 		return NULL;
 	struct layer *l = &sc->l[sc->nl++];
@@ -89,9 +89,8 @@ static struct layer *sc_layer(struct scene *sc, int id, int above, int col,
 	return l;
 }
 
-static void sc_rect(struct scene *sc, struct layer *l, int x, int y, int w,
-                    int h, int radius, const char *fill, const char *line,
-                    int px) {
+void scene_rect(struct scene *sc, struct layer *l, int x, int y, int w, int h,
+                int radius, const char *fill, const char *line, int px) {
 	if (!l || sc->ns == SCENE_SHAPES)
 		return;
 	sc->s[sc->ns++] =
@@ -99,7 +98,7 @@ static void sc_rect(struct scene *sc, struct layer *l, int x, int y, int w,
 	l->n++;
 }
 
-static void sc_zone(struct scene *sc, struct box b, enum zone_kind kind,
+void scene_zone_add(struct scene *sc, struct box b, enum zone_kind kind,
                     int ref) {
 	if (sc->nz < SCENE_ZONES)
 		sc->z[sc->nz++] =
@@ -115,7 +114,7 @@ const struct zone *scene_zone(const struct scene *sc, int x, int y) {
 	return NULL;
 }
 
-static int sc_blink(struct scene *sc, int64_t now) {
+int scene_blink(struct scene *sc, int64_t now) {
 	int64_t phase = now % (2 * SCENE_BLINK_MS);
 	int ms = (int)(SCENE_BLINK_MS - phase % SCENE_BLINK_MS);
 	if (sc->next_ms < 0 || ms < sc->next_ms)
@@ -146,30 +145,30 @@ static int button_alerted(const struct app *a, int i) {
 static void scene_menu(struct scene *sc, const struct app *a, int64_t now) {
 	struct box b[BUTTONS];
 	if (scene_menu_layout(sc->w, sc->h, b) < 0) {
-		sc_put(sc, 1, sc->h / 2, "too small", A_DIM, FG_DEFAULT);
+		scene_put(sc, 1, sc->h / 2, "too small", A_DIM, FG_DEFAULT);
 		return;
 	}
 	int lit = -1;
 	for (int i = 0; i < BUTTONS; i++) {
 		int on = i == a->sel;
-		struct layer *l = sc_layer(sc, 1 + i, 0, b[i].x, b[i].y);
-		sc_rect(sc, l, 25, 25, b[i].w * 100 - 50, b[i].h * 100 - 50, 60,
-		        on ? "surface" : NULL, on ? "focus" : "border", on ? 2 : 1);
-		sc_rect(sc, l, 150, 75, b[i].w * 100 - 300, b[i].h * 100 - 250, 30,
-		        NULL, "dim", 1);
+		struct layer *l = scene_layer(sc, 1 + i, 0, b[i].x, b[i].y);
+		scene_rect(sc, l, 25, 25, b[i].w * 100 - 50, b[i].h * 100 - 50, 60,
+		           on ? "surface" : NULL, on ? "focus" : "border", on ? 2 : 1);
+		scene_rect(sc, l, 150, 75, b[i].w * 100 - 300, b[i].h * 100 - 250, 30,
+		           NULL, "dim", 1);
 		char key[2] = {(char)('1' + i), '\0'};
 		const char *name = button_name[i];
-		int lw = 2 + sc_width(name);
+		int lw = 2 + scene_width(name);
 		int x = b[i].x + (b[i].w - lw) / 2, y = b[i].y + b[i].h - 2;
-		x = sc_put(sc, x, y, key, A_DIM, FG_DEFAULT);
-		x = sc_put(sc, x + 1, y, name, on ? A_BOLD : 0, FG_DEFAULT);
+		x = scene_put(sc, x, y, key, A_DIM, FG_DEFAULT);
+		x = scene_put(sc, x + 1, y, name, on ? A_BOLD : 0, FG_DEFAULT);
 		if (button_alerted(a, i)) {
 			if (lit < 0)
-				lit = sc_blink(sc, now);
+				lit = scene_blink(sc, now);
 			if (lit)
-				sc_put(sc, x + 1, y, "!", A_BOLD, FG_RED);
+				scene_put(sc, x + 1, y, "!", A_BOLD, FG_RED);
 		}
-		sc_zone(sc, b[i], ZONE_BUTTON, i);
+		scene_zone_add(sc, b[i], ZONE_BUTTON, i);
 	}
 }
 
@@ -182,21 +181,23 @@ int scene_build(struct scene *sc, const struct app *a, int64_t now) {
 		return -1;
 	if (sc->w < 1 || sc->h < 1)
 		return 0;
-	int x = sc_put(sc, 1, 0, "icelink", A_BOLD, FG_DEFAULT);
+	int x = scene_put(sc, 1, 0, "icelink", A_BOLD, FG_DEFAULT);
 	const char *name = section_name(a->sec);
 	if (name) {
-		x = sc_put(sc, x, 0, " \xc2\xb7 ", A_DIM, FG_DEFAULT);
-		sc_put(sc, x, 0, name, A_BOLD, FG_DEFAULT);
+		x = scene_put(sc, x, 0, " \xc2\xb7 ", A_DIM, FG_DEFAULT);
+		scene_put(sc, x, 0, name, A_BOLD, FG_DEFAULT);
 	}
 	if (!a->m.online)
-		sc_right(sc, 0, "tundra-networkd does not answer", 0, FG_RED);
+		scene_right(sc, 0, "tundra-networkd does not answer", 0, FG_RED);
 	if (a->sec == SEC_MENU) {
 		scene_menu(sc, a, now);
-		sc_put(sc, 1, sc->h - 1,
-		       "1-4 open \xc2\xb7 hjkl Enter \xc2\xb7 Esc quit", A_DIM,
-		       FG_DEFAULT);
+		scene_put(sc, 1, sc->h - 1,
+		          "1-4 open \xc2\xb7 hjkl Enter \xc2\xb7 Esc quit", A_DIM,
+		          FG_DEFAULT);
+	} else if (a->sec == SEC_NETWORK) {
+		netscene_build(sc, a, now);
 	} else {
-		sc_put(sc, 1, sc->h - 1, "Esc menu", A_DIM, FG_DEFAULT);
+		scene_put(sc, 1, sc->h - 1, "Esc menu", A_DIM, FG_DEFAULT);
 	}
 	return sc->oom ? -1 : 0;
 }

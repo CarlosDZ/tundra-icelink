@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "network.h"
+
 void app_init(struct app *a, int w, int h) {
 	memset(a, 0, sizeof(*a));
 	model_init(&a->m);
@@ -24,8 +26,14 @@ static void act(struct acts *out, int kind, enum req r, const char *line) {
 	snprintf(x->line, sizeof(x->line), "%s", line ? line : "");
 }
 
-static void send(struct acts *out, enum req r, const char *line) {
+void app_send(struct acts *out, enum req r, const char *line) {
 	act(out, ACT_SEND, r, line);
+}
+
+void app_quit(struct acts *out) { act(out, ACT_QUIT, REQ_OTHER, NULL); }
+
+static void send(struct acts *out, enum req r, const char *line) {
+	app_send(out, r, line);
 }
 
 void app_online(struct app *a, struct acts *out) {
@@ -37,20 +45,24 @@ void app_online(struct app *a, struct acts *out) {
 
 void app_offline(struct app *a) { model_offline(&a->m); }
 
-static void open_section(struct app *a, int button) {
+static void open_section(struct app *a, int button, int64_t now,
+                         struct acts *out) {
 	a->sel = button;
 	a->sec = (enum section)(SEC_NETWORK + button);
+	if (a->sec == SEC_NETWORK)
+		network_open(a, now, out);
 }
 
-static void menu_key(struct app *a, const struct key *k, struct acts *out) {
+static void menu_key(struct app *a, const struct key *k, int64_t now,
+                     struct acts *out) {
 	uint32_t c = k->code;
 	int col = a->sel % 2, row = a->sel / 2;
 	if (k->mods & ~MOD_SHIFT)
 		return;
 	if (c >= '1' && c <= '4')
-		open_section(a, (int)(c - '1'));
+		open_section(a, (int)(c - '1'), now, out);
 	else if (c == KEY_ENTER)
-		open_section(a, a->sel);
+		open_section(a, a->sel, now, out);
 	else if (c == KEY_ESC)
 		act(out, ACT_QUIT, REQ_OTHER, NULL);
 	else if (c == 'h' || c == KEY_LEFT || c == 'l' || c == KEY_RIGHT)
@@ -61,15 +73,18 @@ static void menu_key(struct app *a, const struct key *k, struct acts *out) {
 
 void app_key(struct app *a, const struct key *k, int64_t now,
              struct acts *out) {
-	(void)now;
-	if (k->type == KEY_RELEASE)
-		return;
-	if (k->code == 'c' && k->mods == MOD_CTRL) {
+	if (k->code == 'c' && k->mods == MOD_CTRL && k->type != KEY_RELEASE) {
 		act(out, ACT_QUIT, REQ_OTHER, NULL);
 		return;
 	}
+	if (a->sec == SEC_NETWORK) {
+		network_key(a, k, now, out);
+		return;
+	}
+	if (k->type == KEY_RELEASE)
+		return;
 	if (a->sec == SEC_MENU) {
-		menu_key(a, k, out);
+		menu_key(a, k, now, out);
 		return;
 	}
 	if (k->code == KEY_ESC && !k->mods)
@@ -78,15 +93,28 @@ void app_key(struct app *a, const struct key *k, int64_t now,
 
 void app_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
                struct acts *out) {
-	(void)now;
-	(void)out;
 	if (a->sec == SEC_MENU && kind == ZONE_BUTTON && ref >= 0 && ref < BUTTONS)
-		open_section(a, ref);
+		open_section(a, ref, now, out);
+	else if (a->sec == SEC_NETWORK)
+		network_click(a, kind, ref, now, out);
 }
 
 void app_line(struct app *a, const char *line, int64_t now, struct acts *out) {
-	(void)now;
 	int changed = model_line(&a->m, line);
 	if (changed & MODEL_STATUS_STALE)
 		send(out, REQ_STATUS, "STATUS");
+	network_changed(a, changed, now, out);
+}
+
+void app_ip(struct app *a, enum ip_query q, const char *text) {
+	network_ip(a, q, text);
+}
+
+void app_tick(struct app *a, int64_t now, struct acts *out) {
+	if (a->sec == SEC_NETWORK)
+		network_tick(a, now, out);
+}
+
+int app_next_ms(const struct app *a, int64_t now) {
+	return a->sec == SEC_NETWORK ? network_next_ms(a, now) : -1;
 }

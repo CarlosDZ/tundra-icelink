@@ -1,0 +1,6 @@
+1 - lo            UNKNOWN 00:00:00:00:00:00 loopback  <>
+2 - enp8s0        UP      52:54:00:12:34:56 ethernet  <BROADCAST, MULTICAST>
+3 - docker0       DOWN    02:42:ac:11:00:01 ethernet  <BROADCAST, MULTICAST> kind bridge by docker (deduced)
+4 - veth1a2b      UP      7a:1c:00:00:00:02 ethernet  <BROADCAST, MULTICAST> master docker0 kind veth by docker (deduced)
+5 - wg0           UNKNOWN MACLESS           none      <> kind wireguard
+6 - eth9          DOWN    52:54:00:00:00:09 ethernet  <BROADCAST, MULTICAST> master br0
