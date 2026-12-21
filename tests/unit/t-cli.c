@@ -1,11 +1,20 @@
 #include "cli.c"
+#include "model.c"
+#include "netd.c"
+#include "proto.c"
+#include "sub.c"
+#include "term.c"
 #include "test.h"
+#include "text.c"
+#include "width.c"
+
+static struct cli c;
 
 static enum cli_mode parse(char **argv) {
 	int argc = 0;
 	while (argv[argc])
 		argc++;
-	return cli_parse(argc, argv);
+	return cli_parse(argc, argv, &c);
 }
 
 int main(void) {
@@ -18,6 +27,15 @@ int main(void) {
 	CHECK(parse(help) == CLI_HELP, "-h");
 	char *longhelp[] = {"icelink", "--help", NULL};
 	CHECK(parse(longhelp) == CLI_HELP, "--help");
+
+	char *status[] = {"icelink", "status", NULL};
+	CHECK(parse(status) == CLI_SUB && !strcmp(subs[c.sub].name, "status") &&
+	          c.nargs == 0,
+	      "status is a subcommand");
+	char *extra[] = {"icelink", "status", "x", NULL};
+	CHECK(parse(extra) == CLI_USAGE, "status takes no argument");
+	char *nosub[] = {"icelink", "fly", NULL};
+	CHECK(parse(nosub) == CLI_USAGE, "an unknown subcommand is usage");
 
 	char *unknown[] = {"icelink", "-x", NULL};
 	CHECK(parse(unknown) == CLI_USAGE, "an unknown option is usage");

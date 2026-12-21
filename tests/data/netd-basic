@@ -1,0 +1,9 @@
+> SUBSCRIBE
+OK
+> ALERTS
+ALERT 7 casa alert 111/8 stop by tundra-blueice-arp on enp8s0 ts 1762171512.347 reply force,disconnect info case D -- gateway changed its MAC
+OK
+> STATUS
+iface enp8s0 state connected profile casa address 10.79.0.100/24 trusted no override - alert - ssid - bssid -
+iface wlp3s0 state connected profile cafe address 10.80.0.119/24 trusted no override - alert - ssid caf%C3%A9 bssid 52:54:00:12:34:56
+OK

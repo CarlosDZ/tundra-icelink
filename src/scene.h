@@ -1,0 +1,61 @@
+#ifndef ICELINK_SCENE_H
+#define ICELINK_SCENE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "app.h"
+
+#define SCENE_LAYERS 48
+#define SCENE_SHAPES 512
+#define SCENE_ZONES 64
+#define SCENE_BLINK_MS 500
+
+enum { A_BOLD = 1, A_DIM = 2, A_REV = 4 };
+
+enum { FG_DEFAULT, FG_RED, FG_GREEN, FG_YELLOW, FG_BLUE, FG_MAGENTA, FG_CYAN };
+
+struct cell {
+	char ch[5];
+	unsigned char attr, fg, cont;
+};
+
+enum shape_kind { SH_RECT };
+
+struct shape {
+	enum shape_kind kind;
+	int x, y, w, h, radius, px;
+	const char *fill, *line;
+};
+
+struct layer {
+	int id, above, row, col, first, n;
+};
+
+struct zone {
+	int x0, y0, x1, y1;
+	enum zone_kind kind;
+	int ref;
+};
+
+struct scene {
+	int w, h;
+	struct cell *cells;
+	size_t cap;
+	struct layer l[SCENE_LAYERS];
+	struct shape s[SCENE_SHAPES];
+	struct zone z[SCENE_ZONES];
+	int nl, ns, nz, next_ms, oom;
+};
+
+struct box {
+	int x, y, w, h;
+};
+
+int scene_menu_layout(int w, int h, struct box *b);
+int scene_build(struct scene *sc, const struct app *a, int64_t now);
+void scene_free(struct scene *sc);
+const struct zone *scene_zone(const struct scene *sc, int x, int y);
+int scene_row(const struct scene *sc, int y, char *out, size_t size);
+
+#endif

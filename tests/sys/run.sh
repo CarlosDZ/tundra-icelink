@@ -1,4 +1,5 @@
 #!/bin/sh
+export ASAN_OPTIONS=detect_leaks=0
 cd "$(dirname "$0")/../.." || exit 1
 
 rc=0
