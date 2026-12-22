@@ -304,26 +304,43 @@ int main(void) {
 	CHECK(out.n == 0 && !iw_again(&a, REQ_RULE_SET)[0] &&
 	          !strcmp(a.wall.d.err_key, "port") &&
 	          !strcmp(a.wall.msg, "not saved: port has a control character"),
-	      "a port that does not decode is not dropped from the rule");
-	CHECK(!strcmp(a.wall.d.kv[WK_PORT], "%00") &&
-	          iw_lines(&a.wall.d, line, sizeof(line), sub, sizeof(sub)) < 0,
-	      "the draft keeps it and no line goes without it");
-	iw_set(a.wall.d.kv[WK_PORT], "443");
-	iw_save(&a, &out);
-	CHECK(sent("RULE-SET 4 allow direction in protocol tcp port 443") &&
-	          !a.wall.d.err_key[0],
-	      "once it is set, the rule goes with it");
+	      "a port that does not decode is not saved without it");
+	a.wall.d.on = 0;
 
-	mr_parse(&odd, "added 4 allow direction in interface - protocol tcp port "
-	               "22 from 10.0.0.1%0Arule to - profile - active yes");
-	iw_draft_from(&a, &odd);
+	const char *const odd_rules[] = {
+	    "added 4 allow direction in interface - protocol tcp port %00 from - "
+	    "to - profile - active yes",
+	    "added 5 allow direction in interface - protocol tcp port 22 from "
+	    "10.0.0.1%0Arule to - profile - active yes",
+	    "OK", NULL};
+	answer(REQ_RULES, odd_rules);
+	a.wall.col = WALL_IN;
+	snprintf(a.wall.cur[WALL_IN], WALL_KEY, "a:4");
 	iw_again(&a, REQ_RULE_SET)[0] = '\0';
+	keys("\r");
+	keys("\rj\r");
+	CHECK(a.wall.d.on && !strcmp(a.wall.d.id, "4") &&
+	          !strcmp(a.wall.d.kv[WK_VERDICT], "deny"),
+	      "a rule from the list with such a port, its verdict changed");
+	keys("\x13");
+	CHECK(out.n == 0 && !iw_again(&a, REQ_RULE_SET)[0] &&
+	          !strcmp(a.wall.d.err_key, "port") &&
+	          !strcmp(a.wall.msg, "not saved: port has a control character"),
+	      "is not saved either: it never goes without its port");
+	keys("\x1b\x1b");
+	CHECK(!a.wall.d.on, "and it closes");
+
+	snprintf(a.wall.cur[WALL_IN], WALL_KEY, "a:5");
 	a.askpass = 1;
-	out.n = 0;
-	iw_save(&a, &out);
-	CHECK(out.n == 0 && !iw_again(&a, REQ_RULE_SET)[0] && !a.sudo_busy &&
-	          !strcmp(a.wall.d.err_key, "from"),
+	keys("\r");
+	keys("\rj\r");
+	keys("\x13");
+	CHECK(a.wall.d.on && !strcmp(a.wall.d.id, "5") && out.n == 0 &&
+	          !iw_again(&a, REQ_RULE_SET)[0] && !a.sudo_busy &&
+	          !strcmp(a.wall.d.err_key, "from") &&
+	          !strcmp(a.wall.msg, "not saved: from has a control character"),
 	      "a new line in a value would split the arguments for root");
+	keys("\x1b\x1b");
 
 	scene_free(&sc);
 	return test_summary();

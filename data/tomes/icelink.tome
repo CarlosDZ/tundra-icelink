@@ -1,0 +1,316 @@
+name = icelink
+brief = the network of Tundra: connections, profiles, Tor and the firewall
+shelf = network
+usage = icelink [<subcommand:text> <argument:text>...]
+
+type interface {
+	run = ls /sys/class/net
+}
+
+type profile {
+	run = icelink profiles | awk '$1 == "profile" { print $2 }'
+}
+
+type rule {
+	run = icelink rules | awk '$1 == "added" { print $2 }'
+}
+
+type service {
+	run = icelink rules | awk '$1 == "onion" { print $2 }' | uniq
+}
+
+mode --version {
+	brief = print the version
+	usage = icelink --version
+}
+
+mode --help {
+	brief = print the subcommands
+	usage = icelink --help
+}
+
+task Open the interface {
+	keys = tui menu window network settings
+	command = icelink
+	text = "It runs only in frost. Elsewhere it says so and lists the
+	subcommands, which work in any terminal and over ssh."
+}
+
+task See the state of the connections {
+	keys = status interfaces connected address
+	command = icelink status
+	text = "One line per interface: name, state, profile, address, alert
+	while an alert of tundra-networkd is pending on it, and network."
+}
+
+task List the networks around {
+	keys = wifi networks list ssid
+	command = icelink networks <interface:interface>
+	text = "The last list, without searching. Without an interface, every
+	one."
+}
+
+task Search for networks {
+	keys = scan wifi search find
+	command = icelink scan <interface:interface>
+}
+
+task Connect to a network {
+	keys = connect join wifi network profile
+	command = icelink connect <name:text>
+	text = "A profile, whole (500-cafe) or by its text (cafe), or a visible
+	network: icelink makes its profile, asking the password on the terminal,
+	and connects it. An interface after the name picks it."
+}
+
+task Disconnect an interface {
+	keys = disconnect release down
+	command = icelink disconnect <interface:interface>
+}
+
+task Turn the airplane mode on or off {
+	keys = wifi radio airplane off on
+	command = icelink wifi off
+	text = "off turns every radio off; on turns them on."
+}
+
+task See the virtual interfaces {
+	keys = virtual bridge veth docker tun
+	command = icelink virtual
+}
+
+task List the profiles {
+	keys = profiles list saved networks
+	command = icelink profiles
+}
+
+task See a profile {
+	keys = profile show keys values
+	command = icelink profile show <profile:profile>
+}
+
+task Make a profile {
+	keys = profile new create add
+	command = icelink profile new interface <interface:interface> ssid <ssid:text>
+	text = "Keys and values in pairs, as icelink profile keys lists them.
+	passphrase ? asks for the passphrase on the terminal. Prints the name
+	tundra-networkd gives it."
+}
+
+task Change a profile {
+	keys = profile set edit change key
+	command = icelink profile set <profile:profile> <key:text> <value:text>
+	text = "The other keys stay; - removes a key."
+}
+
+task Rename a profile {
+	keys = profile rename name
+	command = icelink profile rename <profile:profile> <text:text>
+	text = "The number stays: 500-cafe renamed bar is 500-bar."
+}
+
+task Give a profile its place {
+	keys = profile order number priority up down
+	command = icelink profile order <profile:profile> <number:number>
+	text = "A number, or up or down to move it one place."
+}
+
+task Delete a profile {
+	keys = profile delete remove forget
+	command = icelink profile delete <profile:profile>
+}
+
+task Take the fingerprint of a hidden network {
+	keys = profile fingerprint hidden bssid
+	command = icelink profile fingerprint <profile:profile>
+	text = "The strongest networks around its interface, saved so that the
+	hidden network connects when it sees them."
+}
+
+task Change the base of an interface {
+	keys = base interface mac metric root
+	command = icelink base set <interface:interface> <key:text> <value:text>
+	text = "It needs root and asks for it through [[sudo]]. icelink base
+	prints the base of each interface."
+}
+
+task Put the connection through Tor {
+	keys = tor on anonymous onion
+	command = icelink tor on
+	text = "Until it disconnects. An interface and a bridge, obfs4,
+	snowflake, meek, file or none, may follow. icelink tor off takes it out,
+	and icelink tor profile gives it back to its profile."
+}
+
+task See the state of Tor {
+	keys = tor state progress guards bridge
+	command = icelink tor
+}
+
+task See the circuits of Tor {
+	keys = tor circuits relays countries
+	command = icelink tor circuits <text:text>
+	text = "With a text, those whose program or target has it: icelink tor
+	circuits git."
+}
+
+task Ask Tor for a new identity {
+	keys = tor newnym identity new circuits
+	command = icelink tor newnym
+}
+
+task Ask torproject.org for bridges {
+	keys = tor bridges moat captcha obfs4 webtunnel
+	command = icelink bridges <profile:profile> obfs4
+	text = "The captcha shows in frost; the answer is read from the input,
+	again while it is wrong. Out of frost it exits 1. Ctrl+C cancels."
+}
+
+task See the rules of the firewall {
+	keys = icewall firewall rules list
+	command = icelink rules
+}
+
+task Add a rule to the firewall {
+	keys = icewall firewall rule add allow deny port
+	command = icelink rule add in allow protocol tcp port <port:port> profile <profile:profile>
+	text = "in or out, allow or deny, then keys and values: interface,
+	protocol, port, from, to and profile, lists without spaces (tcp,udp,
+	22,8000-8100). With a profile the rule applies only while it is
+	connected. It goes after the rules of the files."
+}
+
+task Replace a rule of the firewall {
+	keys = icewall firewall rule set change edit
+	command = icelink rule set <id:rule> in deny protocol tcp port <port:port>
+	text = "The whole rule; its id and its place stay."
+}
+
+task Delete a rule of the firewall {
+	keys = icewall firewall rule delete remove
+	command = icelink rule delete <id:rule>
+}
+
+task Move a rule of the firewall {
+	keys = icewall firewall rule order place up down
+	command = icelink rule order <id:rule> up
+	text = "A place among the added rules of its direction, from 1, or up or
+	down."
+}
+
+task Close an onion service {
+	keys = icewall onion service close open hidden
+	command = icelink onion close <service:service>
+	text = "What tor delivers to it is cut; the service stays published.
+	icelink onion open lets it through again, and needs root."
+}
+
+task Close the output by default {
+	keys = icewall output default deny allow
+	command = icelink out deny
+	text = "allow opens it, and needs root; file goes back to the rule of
+	the files."
+}
+
+concept The interface, in frost {
+	keys = frost tui menu sections keys
+	text = "A menu of four sections: 1 Network, 2 Profiles, 3 Tor and 4
+	Icewall, also with h j k l and Enter, and the click. Esc goes back to
+	the menu, and from the menu it quits; Ctrl+C quits anywhere. The card of
+	the cursor says the keys that work on it."
+}
+
+concept Network {
+	keys = network keys map branch connect wifi
+	text = "A map of the ways to internet: a branch per interface, with its
+	network and internet, and the networks found hanging from its wifi
+	interface. h and l go along a branch, j and k to the next one. c
+	connects, d disconnects, s searches, t puts the connection through Tor or
+	takes it out, w turns the airplane mode on or off, p goes to the profile
+	of the network. Enter connects a found network or opens +N more. Tab
+	passes to the virtual interfaces.
+
+	A name goes in its safe form, with the marks of a suspicious one in red.
+	In the password field, Enter connects and Ctrl+R held shows it."
+}
+
+concept Profiles {
+	keys = profiles keys editor save
+	text = "j and k move, Enter edits, n makes one, r renames, m gives it a
+	number, J and K move it down and up, x twice deletes it. The base of
+	each interface goes after them, marked root.
+
+	In the editor, j and k move, Enter changes the row, Ctrl+S saves and Esc
+	with changes asks before dropping them. A refusal shows next to its
+	row."
+}
+
+concept Tor {
+	keys = tor keys circuits map identity bridges
+	text = "The circuits on a map of the world. j and k pass between
+	circuits, h and l go along one from its entry to its exit. / finds the
+	circuit of a program or target, n asks a new identity, b asks bridges
+	through their captcha."
+}
+
+concept Icewall {
+	keys = icewall firewall keys columns rules
+	text = "Two columns, In and Out, each in the order it applies: the
+	fixed rules dimmed, those of the files marked root, and the added ones.
+	One tied to a profile that is not connected is dimmed. h and l pass
+	between the columns, j and k go along one. Enter edits an added rule, n
+	makes one in the direction of the column, x twice deletes it, m gives it
+	a place, J and K move it down and up. Space closes or opens an onion
+	service, or the output. In Tor mode a line above says the rules do not
+	apply."
+}
+
+concept What asks for root {
+	keys = root sudo password askpass privileges
+	text = "Changing a base, an allow without a profile, opening the output
+	and opening an onion service again. icelink asks for it through [[sudo]]
+	when tundra-networkd does: in a terminal with the password there, and in
+	the interface with sudo -A and the credentials window of SUDO_ASKPASS.
+	Without the password nothing is saved."
+}
+
+concept The lines it prints {
+	keys = output format script parse lines
+	text = "One line per element, fixed fields, - when a field has none.
+	A text chosen by others, as the name of a network, goes last, in %XX."
+}
+
+file /run/tundra/network.socket {
+	brief = the socket of tundra-networkd, open only to the group network
+}
+
+file /usr/share/tundra-icelink/worldmap.toa {
+	brief = the map of the world of the Tor section
+}
+
+file /usr/share/tundra-icelink/countries {
+	brief = the point of each country on the map: <code> <x> <y>
+}
+
+env TERM {
+	brief = frost opens the interface; anything else, only the subcommands
+}
+
+env SUDO_ASKPASS {
+	brief = the credentials window sudo -A uses from the interface
+	text = "Without it, the interface says what to run in a terminal."
+}
+
+exit 0 {
+	brief = success
+}
+
+exit 1 {
+	brief = it could not do what was asked
+	text = "tundra-networkd refused it or did not answer, or root was not
+	given."
+}
+
+exit 2 {
+	brief = invalid usage
+}

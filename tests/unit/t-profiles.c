@@ -1,4 +1,5 @@
 #include "app.c"
+#include "icewall.c"
 #include "ipout.c"
 #include "keys.c"
 #include "model.c"
@@ -12,7 +13,6 @@
 #include "text.c"
 #include "torfind.c"
 #include "torui.c"
-#include "icewall.c"
 #include "width.c"
 
 #include "net-fixture.h"
@@ -412,6 +412,26 @@ int main(void) {
 	app_sudo_done(&a, 0, "", &out);
 	CHECK(!profiles_dirty(&a.prof.d) && !strcmp(a.prof.msg, "saved"),
 	      "with it, saved");
+	keys("\x1b");
+
+	answer(REQ_BASE,
+	       (const char *const[]){"base enp9s0 invalid key metric metric x "
+	                             "colour set -- line 2: invalid metric: x",
+	                             "OK", NULL});
+	cursor("b:enp9s0");
+	keys("\r");
+	CHECK(a.prof.d.on && !a.prof.d.broken &&
+	          !strcmp(a.prof.d.err_key, "metric") &&
+	          !strcmp(profiles_value(&a.prof.d, "metric"), "x") &&
+	          !strcmp(profiles_value(&a.prof.d, "colour"), "set"),
+	      "a broken base with what it read is edited");
+	to_row("metric");
+	keys("\r\x7f"
+	     "100\r\x13");
+	x = find("base");
+	CHECK(x && x->kind == ACT_SUDO &&
+	          !strcmp(x->line, "base\nset\nenp9s0\nmetric\n100\ncolour\nset"),
+	      "and saved through sudo, with the key it does not know");
 
 	return test_summary();
 }

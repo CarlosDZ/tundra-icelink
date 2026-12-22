@@ -42,7 +42,8 @@ icelink --version
 
 Without arguments, icelink opens its interface, which runs only in frost
 (`TERM=frost`); elsewhere it says so and lists the subcommands. The
-subcommands draw nothing and work in any terminal and over ssh.
+subcommands draw nothing and work in any terminal and over ssh. `tome icelink`
+is its manual, from `/usr/share/tundra/tome/icelink.tome`.
 
 | Subcommand | Prints |
 |------------|--------|
@@ -158,9 +159,10 @@ and the like, and refuses any socket but `AF_UNIX` and executable memory.
 ## Tests
 
 `make check-unit` builds and runs the unit tests with ASan and UBSan.
-`make check` adds the tests of the built program, against a fake
-tundra-networkd on a socket of its own, and a setgid copy of it with a second
-group of the user, if there is one.
+`make check` reads the tome with `../tundra-tome/tome` when it is there
+(`TOME`, and `TOME_LIB` for its library), and adds the tests of the built
+program, against a fake tundra-networkd on a socket of its own, and a setgid
+copy of it with a second group of the user, if there is one.
 
 Both build against `../tundra-libblueice` when it is there, already built,
 and against the installed library otherwise. `BLUEICE_DEV=<directory>` names

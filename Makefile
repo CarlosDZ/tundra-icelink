@@ -111,6 +111,7 @@ check-unit: $(UNIT_TESTS)
 		done; exit $$rc
 
 check: check-unit $(TARGET) $(DATA) $(TEST_ICELINK) $(TEST_PLAIN) $(TEST_TOOLS)
+	@sh tests/tomes.sh
 	@$(TEST_ENV) sh tests/sys/run.sh
 
 .PHONY: all install uninstall clean check check-unit
@@ -121,9 +122,11 @@ install: $(TARGET) $(DATA)
 	install -Dm755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET)
 	install -Dm644 $(SHARE)/worldmap.toa $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/worldmap.toa
 	install -Dm644 $(SHARE)/countries $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/countries
+	install -Dm644 -t $(DESTDIR)$(PREFIX)/share/tundra/tome data/tomes/*.tome
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/tundra-icelink/LICENSE
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(TARGET)
 	rm -rf $(DESTDIR)$(TUNDRA_ICELINK_SHARE)
+	rm -f $(patsubst data/tomes/%,$(DESTDIR)$(PREFIX)/share/tundra/tome/%,$(wildcard data/tomes/*.tome))
 	rm -rf $(DESTDIR)$(PREFIX)/share/licenses/tundra-icelink
