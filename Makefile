@@ -76,7 +76,8 @@ clean:
 	rm -rf $(BUILD) $(TARGET)
 
 TEST_BUILD = $(BUILD)/test
-UNIT_FLAGS = -g -fsanitize=address,undefined -fno-omit-frame-pointer
+UNIT_FLAGS = -g -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+             -fno-omit-frame-pointer
 UNIT_TESTS = $(patsubst tests/unit/%.c,$(TEST_BUILD)/unit/%,$(wildcard tests/unit/*.c))
 TEST_ICELINK = $(TEST_BUILD)/icelink
 TEST_TOOLS = $(patsubst tests/tools/%.c,$(TEST_BUILD)/tools/%,$(wildcard tests/tools/*.c))
