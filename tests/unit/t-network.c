@@ -4,6 +4,7 @@
 #include "model.c"
 #include "netmap.c"
 #include "network.c"
+#include "profiles.c"
 #include "proto.c"
 #include "test.h"
 #include "text.c"
@@ -184,12 +185,13 @@ int main(void) {
 
 	go("f:wlp3s0:Casa%20Ana");
 	keys("p");
-	CHECK(a.sec == SEC_PROFILES && !strcmp(a.goto_profile, "510-ana"),
+	CHECK(a.sec == SEC_PROFILES && !strcmp(a.prof.cur, "p:510-ana") &&
+	          sent("PROFILES"),
 	      "p takes a known one to its profile");
 	a.sec = SEC_NETWORK;
 	go("n:wlp3s0");
 	keys("p");
-	CHECK(a.sec == SEC_PROFILES && !strcmp(a.goto_profile, "500-cafe"),
+	CHECK(a.sec == SEC_PROFILES && !strcmp(a.prof.cur, "p:500-cafe"),
 	      "and the active one");
 	a.sec = SEC_NETWORK;
 	go("f:wlp3s0:Libre");

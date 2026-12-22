@@ -27,7 +27,7 @@ struct tui {
 	struct acts later;
 	const struct run_env *env;
 	int64_t now;
-	int quit, dirty;
+	int quit, dirty, sudo_wait, ip_later;
 };
 
 static volatile sig_atomic_t tui_resized;
@@ -60,13 +60,65 @@ static void tui_ip_query(struct tui *t, const struct act *x) {
 	app_ip(&t->a, x->ip, out);
 }
 
+static void tui_apply(struct tui *t, struct acts *acts);
+
+static int tui_askpass(void) {
+	const char *v = getenv("SUDO_ASKPASS");
+	return v && *v;
+}
+
+static void tui_sudo(struct tui *t, const struct act *x) {
+	static char line[PROTO_LINE];
+	char *argv[LAUNCH_ARGS], *save = NULL;
+	int argc = 0;
+	snprintf(line, sizeof(line), "%s", x->line);
+	for (char *w = strtok_r(line, "\n", &save); w && argc < LAUNCH_ARGS;
+	     w = strtok_r(NULL, "\n", &save))
+		argv[argc++] = w;
+	if (t->env->launch &&
+	    launch_send(t->env->launch, LAUNCH_SUDO,
+	                LAUNCH_ASKPASS | LAUNCH_CAPTURE, argc, argv) == 0) {
+		t->sudo_wait = 1;
+	} else {
+		struct acts acts = {.n = 0};
+		app_sudo_done(&t->a, -1, "icelink: cannot run sudo", &acts);
+		tui_apply(t, &acts);
+	}
+	explicit_bzero(line, sizeof(line));
+}
+
+static void tui_sudo_done(struct tui *t) {
+	static char out[LAUNCH_OUT + 1];
+	struct acts acts = {.n = 0};
+	int status;
+	launch_recv(t->env->launch, out, sizeof(out), &status);
+	t->sudo_wait = 0;
+	app_sudo_done(&t->a, status, out, &acts);
+	for (int q = 0; q < 3; q++)
+		if (t->ip_later & (1 << q) && acts.n < APP_ACTS) {
+			static const char *const what[] = {"link show", "addr show",
+			                                   "route show"};
+			struct act *x = &acts.a[acts.n++];
+			memset(x, 0, sizeof(*x));
+			x->kind = ACT_IP;
+			x->ip = (enum ip_query)q;
+			snprintf(x->line, sizeof(x->line), "%s", what[q]);
+		}
+	t->ip_later = 0;
+	tui_apply(t, &acts);
+}
+
 static void tui_apply(struct tui *t, struct acts *acts) {
 	for (int i = 0; i < acts->n; i++) {
 		struct act *x = &acts->a[i];
 		if (x->kind == ACT_QUIT)
 			t->quit = 1;
+		else if (x->kind == ACT_IP && t->sudo_wait)
+			t->ip_later |= 1 << x->ip;
 		else if (x->kind == ACT_IP)
 			tui_ip_query(t, x);
+		else if (x->kind == ACT_SUDO && !t->sudo_wait)
+			tui_sudo(t, x);
 		else if (x->kind == ACT_SEND && netd_send(&t->nd, x->line) == 0)
 			model_sent(&t->a.m, x->req);
 		if (x->secret)
@@ -156,6 +208,7 @@ int tui_run(const struct run_env *env) {
 	int w, h;
 	term_size(&tm, &w, &h);
 	app_init(&t.a, w, h);
+	t.a.askpass = tui_askpass();
 	t.env = env;
 	netd_init(&t.nd, env->netd);
 	t.now = clock_ms();
@@ -196,9 +249,11 @@ int tui_run(const struct run_env *env) {
 			wait = sooner(wait, (int)(t.nd.retry_at - t.now));
 		if (nkeys)
 			wait = sooner(wait, TUI_ESC_MS);
-		struct pollfd p[2] = {{tm.in, POLLIN, 0}, {t.nd.fd, POLLIN, 0}};
+		struct pollfd p[3] = {{tm.in, POLLIN, 0},
+		                      {t.nd.fd, POLLIN, 0},
+		                      {t.sudo_wait ? env->launch->fd : -1, POLLIN, 0}};
 		struct timespec ts = {wait / 1000, (long)(wait % 1000) * 1000000};
-		int r = ppoll(p, 2, wait < 0 ? NULL : &ts, &mask);
+		int r = ppoll(p, 3, wait < 0 ? NULL : &ts, &mask);
 		if (r < 0 && errno != EINTR)
 			break;
 		t.now = clock_ms();
@@ -213,6 +268,8 @@ int tui_run(const struct run_env *env) {
 		memmove(keys, keys + used, nkeys - used);
 		nkeys -= used;
 		tui_netd(&t, r > 0 && p[1].revents);
+		if (r > 0 && p[2].revents && t.sudo_wait)
+			tui_sudo_done(&t);
 		if (r == 0)
 			t.dirty = 1;
 	}
@@ -227,12 +284,17 @@ out:
 #ifdef ICELINK_TEST
 static void tui_wait(struct tui *t) {
 	int64_t until = clock_ms() + TUI_WAIT_MS;
-	while (t->nd.fd >= 0 && t->a.m.npending) {
+	while ((t->nd.fd >= 0 && t->a.m.npending) || t->sudo_wait) {
 		int left = (int)(until - clock_ms());
-		struct pollfd p = {t->nd.fd, POLLIN, 0};
-		if (left <= 0 || poll(&p, 1, left) <= 0)
+		struct pollfd p[2] = {
+		    {t->nd.fd, POLLIN, 0},
+		    {t->sudo_wait ? t->env->launch->fd : -1, POLLIN, 0}};
+		if (left <= 0 || poll(p, 2, left) <= 0)
 			break;
-		tui_netd(t, 1);
+		if (p[0].revents)
+			tui_netd(t, 1);
+		if (p[1].revents && t->sudo_wait)
+			tui_sudo_done(t);
 	}
 }
 
@@ -270,6 +332,7 @@ int tui_headless(const struct run_env *env, int w, int h) {
 	static struct tui t;
 	char line[1024], keys[1024];
 	app_init(&t.a, w, h);
+	t.a.askpass = tui_askpass();
 	t.env = env;
 	netd_init(&t.nd, env->netd);
 	tui_netd(&t, 0);

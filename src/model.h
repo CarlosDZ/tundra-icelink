@@ -11,6 +11,11 @@
 #define MODEL_ERROR 128
 #define MODEL_NETS 96
 #define MODEL_PROFILES 64
+#define MODEL_KV 24
+#define MODEL_VALUE 256
+#define MODEL_KEYS 40
+#define MODEL_BASES 8
+#define MODEL_RENAMES 16
 
 enum req {
 	REQ_OTHER,
@@ -20,6 +25,13 @@ enum req {
 	REQ_NEW,
 	REQ_AIRPLANE,
 	REQ_PROFILES,
+	REQ_PROFILE,
+	REQ_KEYS,
+	REQ_BASE,
+	REQ_SAVE,
+	REQ_RENAME,
+	REQ_DELETE,
+	REQ_FINGERPRINT,
 };
 
 enum {
@@ -31,6 +43,13 @@ enum {
 	MODEL_NETWORKS_STALE = 32,
 	MODEL_CREATED = 64,
 	MODEL_PROFILES_CHANGED = 128,
+	MODEL_DETAIL = 256,
+	MODEL_KEYS_CHANGED = 512,
+	MODEL_BASE_CHANGED = 1024,
+	MODEL_RENAMED = 2048,
+	MODEL_PROFILES_STALE = 4096,
+	MODEL_FINGERPRINT = 8192,
+	MODEL_SAVED = 16384,
 };
 
 struct m_iface {
@@ -51,6 +70,26 @@ struct m_prof {
 	char autoconnect[MODEL_NAME], trusted[MODEL_NAME], errkey[MODEL_NAME];
 	char error[MODEL_ERROR];
 	int invalid;
+};
+
+struct m_kv {
+	char key[MODEL_NAME], value[MODEL_VALUE];
+};
+
+struct m_detail {
+	char name[MODEL_NAME], errkey[MODEL_NAME], error[MODEL_ERROR];
+	struct m_kv kv[MODEL_KV];
+	int n, invalid;
+};
+
+struct m_key {
+	char name[MODEL_NAME], file[MODEL_NAME], values[MODEL_VALUE];
+	char free[MODEL_NAME];
+	int required;
+};
+
+struct m_rename {
+	char from[MODEL_NAME], to[MODEL_NAME];
 };
 
 struct m_scan {
@@ -74,6 +113,15 @@ struct model {
 	struct m_scan scans[MODEL_IFACES], stage_scan[MODEL_IFACES];
 	struct m_prof profs[MODEL_PROFILES], stage_prof[MODEL_PROFILES];
 	int nprof, nstage_profs;
+	struct m_detail detail, stage_detail;
+	int has_stage_detail;
+	struct m_key keys[MODEL_KEYS], stage_key[MODEL_KEYS];
+	int nkey, nstage_keys;
+	struct m_detail bases[MODEL_BASES], stage_base[MODEL_BASES];
+	int nbase, nstage_bases;
+	struct m_rename ren[MODEL_RENAMES];
+	int nren;
+	char fingerprint[MODEL_VALUE];
 	int nscan, nstage_scans;
 	enum req pending[MODEL_PENDING];
 	int npending, online;
@@ -90,5 +138,9 @@ int model_alerted(const struct model *m, const char *iface,
 const struct m_iface *model_iface(const struct model *m, const char *name);
 long model_scan_age(const struct model *m, const char *iface);
 const struct m_prof *model_profile(const struct model *m, const char *name);
+const struct m_key *model_key(const struct model *m, const char *file,
+                              const char *name);
+const char *model_kv(const struct m_detail *d, const char *key);
+void model_detail_line(struct m_detail *d, const char *line);
 
 #endif

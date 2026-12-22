@@ -8,6 +8,7 @@
 #include "spawn.c"
 #include "sub.c"
 #include "subnet.c"
+#include "subprof.c"
 #include "term.c"
 #include "test.h"
 #include "text.c"

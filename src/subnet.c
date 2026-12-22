@@ -121,7 +121,7 @@ static const char *sn_text(const char *name) {
 	return name;
 }
 
-static int sn_secret(const char *ssid, char *out, size_t size) {
+int subnet_secret(const char *ssid, char *out, size_t size) {
 	struct termios old, raw;
 	int tty = isatty(STDIN_FILENO) && tcgetattr(STDIN_FILENO, &old) == 0;
 	if (tty) {
@@ -221,7 +221,7 @@ static int sn_create(struct call *c, const struct m_net *x, char *name,
 	if (strcmp(x->security, "open")) {
 		if (proto_decode(x->ssid, ssid, sizeof(ssid)) < 0)
 			snprintf(ssid, sizeof(ssid), "%s", x->ssid);
-		int len = sn_secret(ssid, pass, sizeof(pass));
+		int len = subnet_secret(ssid, pass, sizeof(pass));
 		if (len < 0)
 			return -1;
 		int e = proto_encode(pass, (size_t)len, enc, sizeof(enc));

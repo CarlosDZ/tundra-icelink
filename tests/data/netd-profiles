@@ -1,0 +1,80 @@
+> SUBSCRIBE
+OK
+> STATUS
+iface enp8s0 state connected profile 100-casa address 192.168.1.20/24 trusted yes override - alert - ssid - bssid - radio -
+iface wlp3s0 state idle profile - address - trusted no override - alert - ssid - bssid - radio on
+OK
+> ALERTS
+OK
+> PROFILES
+profile 100-casa interface enp8s0 autoconnect yes trusted yes ssid - security - mac - tor -
+profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac random tor on
+profile roto invalid key dns -- line 6: invalid dns: x
+OK
+> BASE
+base enp8s0 metric 100 table - carrier-grace - wifi - mac - tor -
+base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor -
+OK
+> BASE wlp3s0
+base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor -
+OK
+> PROFILE-KEYS
+key interface file profile required yes values *,enp8s0,wlp3s0 free interface
+key ssid file profile required no values - free text
+key security file profile required no values wpa3,wpa2,open free -
+key passphrase file profile required no values - free secret
+key address file profile required yes values dhcp free ipv4/prefix
+key dns file profile required no values lease free ipv4-list
+key autoconnect file profile required no values yes,no free -
+key trusted file profile required no values yes,no free -
+key mac file profile required no values keep,random,stable free mac
+key tor file profile required no values on,off free -
+key fingerprint file profile required no values - free text
+key metric file interfaces required no values - free number
+key wifi file interfaces required no values yes,no free -
+key mac file interfaces required no values keep,random,stable free mac
+key tor file interfaces required no values on,off free -
+OK
+> PROFILE 500-cafe
+profile 500-cafe interface wlp3s0 ssid cafe security wpa2 passphrase set address dhcp gateway - dns lease autoconnect yes trusted no mac random tor on bridge -
+OK
+> PROFILE roto
+profile roto invalid key dns -- line 6: invalid dns: x
+OK
+> PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect no trusted no mac random tor on
+OK
+> PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect yes trusted no mac random passphrase otra%20clave
+OK
+> PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa3 address dhcp dns lease autoconnect yes trusted no mac random tor on
+ERROR key security wpa3 needs a passphrase of 8
+> PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect yes trusted no mac random tor on fingerprint 02:00:00:00:01:00,02:00:00:00:02:00
+OK
+> PROFILE-NEW interface enp8s0 address 10.0.0.2/24
+profile 500-enp8s0 interface enp8s0 ssid - security - passphrase - address 10.0.0.2/24 gateway - dns lease autoconnect yes trusted no mac - tor - bridge -
+OK
+> PROFILE-NEW interface wlp3s0 ssid Hotel%20Sol
+profile 500-hotel-sol interface wlp3s0 ssid Hotel%20Sol security open passphrase - address dhcp gateway - dns lease autoconnect yes trusted no mac - tor - bridge -
+OK
+> PROFILE-RENAME 500-cafe bar
+renamed 500-cafe 500-bar
+OK
+> PROFILE-ORDER 500-cafe 300
+renamed 500-cafe 300-cafe
+OK
+> PROFILE-ORDER 500-cafe down
+renamed 500-cafe 501-cafe
+OK
+> PROFILE-DELETE 100-casa
+OK
+> DISCONNECT enp8s0
+OK
+> FINGERPRINT wlp3s0
+fingerprint 02:00:00:00:01:00,02:00:00:00:02:00
+OK
+> BASE-SET wlp3s0 mac stable
+ERROR root required
+> NETWORKS
+scan wlp3s0 age 12
+network wlp3s0 ssid cafe bssid 02:00:00:00:01:00 freq 2437 signal -48 security wpa2 profile 500-cafe
+network wlp3s0 ssid Hotel%20Sol bssid 02:00:00:00:02:00 freq 5180 signal -70 security open profile -
+OK

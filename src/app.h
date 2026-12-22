@@ -7,6 +7,7 @@
 #include "keys.h"
 #include "model.h"
 #include "netmap.h"
+#include "profstate.h"
 
 #define APP_ACTS 8
 #define APP_MSG 160
@@ -17,7 +18,7 @@ enum section { SEC_MENU, SEC_NETWORK, SEC_PROFILES, SEC_TOR, SEC_ICEWALL };
 
 enum { BUTTONS = 4 };
 
-enum act_kind { ACT_SEND = 1, ACT_QUIT, ACT_IP };
+enum act_kind { ACT_SEND = 1, ACT_QUIT, ACT_IP, ACT_SUDO };
 
 enum ip_query { IP_LINKS, IP_ADDRS, IP_ROUTES };
 
@@ -57,7 +58,9 @@ struct app {
 	int sel;
 	struct model m;
 	struct netview net;
+	struct profview prof;
 	char goto_profile[MODEL_NAME];
+	int sudo_busy, askpass;
 };
 
 void app_init(struct app *a, int w, int h);
@@ -69,6 +72,8 @@ void app_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
                struct acts *out);
 void app_line(struct app *a, const char *line, int64_t now, struct acts *out);
 void app_ip(struct app *a, enum ip_query q, const char *text);
+void app_sudo_done(struct app *a, int status, const char *text,
+                   struct acts *out);
 void app_tick(struct app *a, int64_t now, struct acts *out);
 int app_next_ms(const struct app *a, int64_t now);
 void app_send(struct acts *out, enum req r, const char *line);

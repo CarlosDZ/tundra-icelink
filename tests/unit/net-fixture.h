@@ -42,7 +42,8 @@ static const char *const fx_networks[] = {
     NULL,
 };
 
-static void fx_feed(struct model *m, enum req r, const char *const *lines) {
+static inline void fx_feed(struct model *m, enum req r,
+                           const char *const *lines) {
 	model_sent(m, r);
 	for (int i = 0; lines[i]; i++)
 		model_line(m, lines[i]);

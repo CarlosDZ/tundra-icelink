@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "netscene.h"
+#include "profscene.h"
 #include "text.h"
 #include "width.h"
 
@@ -196,6 +197,8 @@ int scene_build(struct scene *sc, const struct app *a, int64_t now) {
 		          FG_DEFAULT);
 	} else if (a->sec == SEC_NETWORK) {
 		netscene_build(sc, a, now);
+	} else if (a->sec == SEC_PROFILES) {
+		profscene_build(sc, a);
 	} else {
 		scene_put(sc, 1, sc->h - 1, "Esc menu", A_DIM, FG_DEFAULT);
 	}

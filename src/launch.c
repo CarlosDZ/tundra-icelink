@@ -174,14 +174,10 @@ int launch_start(struct launcher *l, const struct launch_paths *p) {
 	return 0;
 }
 
-int launch_run(struct launcher *l, enum launch_kind kind, int flags, int argc,
-               char *const argv[], char *out, size_t size, int *status) {
+int launch_send(struct launcher *l, enum launch_kind kind, int flags, int argc,
+                char *const argv[]) {
 	static char msg[LAUNCH_MSG];
-	static char reply[sizeof(int32_t) + LAUNCH_OUT];
 	size_t n = 2;
-	*status = -1;
-	if (size)
-		out[0] = '\0';
 	if (l->fd < 0)
 		return -1;
 	msg[0] = (char)kind;
@@ -193,8 +189,16 @@ int launch_run(struct launcher *l, enum launch_kind kind, int flags, int argc,
 		memcpy(msg + n, argv[i], k);
 		n += k;
 	}
-	if (send(l->fd, msg, n, MSG_NOSIGNAL) < 0)
-		return -1;
+	int r = send(l->fd, msg, n, MSG_NOSIGNAL) < 0 ? -1 : 0;
+	explicit_bzero(msg, n);
+	return r;
+}
+
+int launch_recv(struct launcher *l, char *out, size_t size, int *status) {
+	static char reply[sizeof(int32_t) + LAUNCH_OUT];
+	*status = -1;
+	if (size)
+		out[0] = '\0';
 	ssize_t r;
 	do
 		r = recv(l->fd, reply, sizeof(reply), 0);
@@ -212,6 +216,16 @@ int launch_run(struct launcher *l, enum launch_kind kind, int flags, int argc,
 		out[len] = '\0';
 	}
 	return st < 0 ? -1 : 0;
+}
+
+int launch_run(struct launcher *l, enum launch_kind kind, int flags, int argc,
+               char *const argv[], char *out, size_t size, int *status) {
+	*status = -1;
+	if (size)
+		out[0] = '\0';
+	if (launch_send(l, kind, flags, argc, argv) < 0)
+		return -1;
+	return launch_recv(l, out, size, status);
 }
 
 void launch_stop(struct launcher *l) {

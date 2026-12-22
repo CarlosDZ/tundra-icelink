@@ -46,6 +46,18 @@ int proto_field(const char *line, int from, const char *key, char *out,
 	return -1;
 }
 
+const char *proto_after(const char *line, int from) {
+	const char *p = skip(line);
+	for (int i = 0; *p; i++) {
+		size_t len = strcspn(p, " ");
+		if (i >= from && (i - from) % 2 == 0 && len == 2 &&
+		    !strncmp(p, "--", 2))
+			return skip(p + len);
+		p = skip(p + len);
+	}
+	return NULL;
+}
+
 static int hex(char c) {
 	if (c >= '0' && c <= '9')
 		return c - '0';

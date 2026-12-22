@@ -43,5 +43,9 @@ int main(void) {
 	CHECK(proto_is("OK", "OK") && proto_is("ERROR x", "ERROR") &&
 	          !proto_is("OKAY", "OK"),
 	      "the first word");
+	const char *why =
+	    proto_after("profile r invalid key k ssid -- -- why so", 3);
+	CHECK(why && !strcmp(why, "why so"), "the free text after -- as a key");
+	CHECK(!proto_after("profile r interface x", 2), "none without it");
 	return test_summary();
 }

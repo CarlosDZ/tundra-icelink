@@ -5,6 +5,7 @@
 
 #include "call.h"
 #include "subnet.h"
+#include "subprof.h"
 
 void sub_status_format(const struct model *m, struct buf *out) {
 	for (int i = 0; i < m->nif; i++) {
@@ -49,6 +50,17 @@ const struct sub subs[] = {
     {"disconnect", "<interface>", 1, 1, 0, subnet_disconnect},
     {"wifi", "on|off", 1, 1, 0, subnet_wifi},
     {"virtual", "", 0, 0, 0, subnet_virtual},
+    {"profiles", "", 0, 0, 0, subprof_profiles},
+    {"profile show", "<profile>", 1, 1, 0, subprof_show},
+    {"profile keys", "", 0, 0, 0, subprof_keys},
+    {"profile new", "<key> <value>...", 2, 30, 0, subprof_new},
+    {"profile set", "<profile> <key> <value>...", 3, 29, 0, subprof_set},
+    {"profile rename", "<profile> <text>", 2, 2, 0, subprof_rename},
+    {"profile order", "<profile> <number>|up|down", 2, 2, 0, subprof_order},
+    {"profile delete", "<profile>", 1, 1, 0, subprof_delete},
+    {"profile fingerprint", "<profile>", 1, 1, 0, subprof_fingerprint},
+    {"base", "[interface]", 0, 1, 0, subprof_base},
+    {"base set", "<interface> [<key> <value>]...", 1, 29, 1, subprof_base_set},
 };
 
 const int nsubs = (int)(sizeof(subs) / sizeof(subs[0]));

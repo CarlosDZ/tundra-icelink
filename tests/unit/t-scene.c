@@ -5,6 +5,8 @@
 #include "netmap.c"
 #include "netscene.c"
 #include "network.c"
+#include "profiles.c"
+#include "profscene.c"
 #include "proto.c"
 #include "scene.c"
 #include "screen.c"

@@ -8,7 +8,7 @@
 void model_init(struct model *m) { memset(m, 0, sizeof(*m)); }
 
 void model_sent(struct model *m, enum req r) {
-	if (r == REQ_NEW)
+	if (r == REQ_NEW || r == REQ_SAVE)
 		m->created[0] = '\0';
 	if (m->npending < MODEL_PENDING)
 		m->pending[m->npending++] = r;
@@ -98,9 +98,10 @@ static void model_prof(struct m_prof *p, const char *line) {
 	if (proto_word(line, 2, word, sizeof(word)) == 0 &&
 	    !strcmp(word, "invalid")) {
 		p->invalid = 1;
-		field(line, "key", p->errkey, sizeof(p->errkey));
-		const char *why = strstr(line, " -- ");
-		snprintf(p->error, sizeof(p->error), "%s", why ? why + 4 : "");
+		if (proto_field(line, 3, "key", p->errkey, sizeof(p->errkey)) < 0)
+			snprintf(p->errkey, sizeof(p->errkey), "-");
+		const char *why = proto_after(line, 3);
+		snprintf(p->error, sizeof(p->error), "%s", why ? why : "");
 		return;
 	}
 	field(line, "interface", p->iface, sizeof(p->iface));
@@ -112,13 +113,78 @@ static void model_prof(struct m_prof *p, const char *line) {
 	field(line, "trusted", p->trusted, sizeof(p->trusted));
 }
 
+void model_detail_line(struct m_detail *d, const char *line) {
+	char key[MODEL_NAME];
+	memset(d, 0, sizeof(*d));
+	proto_word(line, 1, d->name, sizeof(d->name));
+	int from = 2;
+	if (proto_word(line, 2, key, sizeof(key)) == 0 && !strcmp(key, "invalid")) {
+		d->invalid = 1;
+		if (proto_field(line, 3, "key", d->errkey, sizeof(d->errkey)) < 0)
+			snprintf(d->errkey, sizeof(d->errkey), "-");
+		const char *why = proto_after(line, 3);
+		snprintf(d->error, sizeof(d->error), "%s", why ? why : "");
+		from = 5;
+	}
+	for (int w = from; d->n < MODEL_KV; w += 2) {
+		struct m_kv *kv = &d->kv[d->n];
+		if (proto_word(line, w, kv->key, sizeof(kv->key)) < 0 ||
+		    !strcmp(kv->key, "--") ||
+		    proto_word(line, w + 1, kv->value, sizeof(kv->value)) < 0)
+			break;
+		d->n++;
+	}
+}
+
 static int model_profile_line(struct model *m, const char *line) {
 	enum req r = model_head(m);
-	if (r == REQ_NEW)
+	if (r == REQ_NEW || r == REQ_SAVE)
 		proto_word(line, 1, m->created, sizeof(m->created));
-	else if (r == REQ_PROFILES && m->nstage_profs < MODEL_PROFILES)
+	if (r == REQ_PROFILES && m->nstage_profs < MODEL_PROFILES)
 		model_prof(&m->stage_prof[m->nstage_profs++], line);
+	if (r == REQ_PROFILE || r == REQ_NEW || r == REQ_SAVE) {
+		model_detail_line(&m->stage_detail, line);
+		m->has_stage_detail = 1;
+	}
 	return 0;
+}
+
+static int model_key_line(struct model *m, const char *line) {
+	if (model_head(m) != REQ_KEYS || m->nstage_keys == MODEL_KEYS)
+		return 0;
+	struct m_key *k = &m->stage_key[m->nstage_keys];
+	char req[MODEL_NAME];
+	memset(k, 0, sizeof(*k));
+	if (proto_word(line, 1, k->name, sizeof(k->name)) < 0)
+		return 0;
+	field(line, "file", k->file, sizeof(k->file));
+	field(line, "required", req, sizeof(req));
+	field(line, "values", k->values, sizeof(k->values));
+	field(line, "free", k->free, sizeof(k->free));
+	k->required = !strcmp(req, "yes");
+	m->nstage_keys++;
+	return 0;
+}
+
+static int model_base_line(struct model *m, const char *line) {
+	if (model_head(m) != REQ_BASE || m->nstage_bases == MODEL_BASES)
+		return 0;
+	model_detail_line(&m->stage_base[m->nstage_bases++], line);
+	return 0;
+}
+
+static int model_renamed(struct model *m, const char *line, int from) {
+	if (m->nren == MODEL_RENAMES)
+		memmove(m->ren, m->ren + 1, (MODEL_RENAMES - 1) * sizeof(*m->ren));
+	else
+		m->nren++;
+	struct m_rename *r = &m->ren[m->nren - 1];
+	if (proto_word(line, from, r->from, sizeof(r->from)) < 0 ||
+	    proto_word(line, from + 1, r->to, sizeof(r->to)) < 0) {
+		m->nren--;
+		return 0;
+	}
+	return MODEL_RENAMED;
 }
 
 static int model_find_alert(const struct model *m, unsigned id) {
@@ -198,9 +264,31 @@ static int model_answer(struct model *m, const char *line) {
 		m->nprof = m->nstage_profs;
 		changed |= MODEL_PROFILES_CHANGED;
 	}
+	if ((r == REQ_PROFILE || r == REQ_NEW || r == REQ_SAVE) && ok &&
+	    m->has_stage_detail) {
+		m->detail = m->stage_detail;
+		changed |= MODEL_DETAIL;
+	}
+	if ((r == REQ_NEW || r == REQ_SAVE) && ok)
+		changed |= MODEL_SAVED;
+	if (r == REQ_KEYS && ok) {
+		memcpy(m->keys, m->stage_key,
+		       (size_t)m->nstage_keys * sizeof(*m->keys));
+		m->nkey = m->nstage_keys;
+		changed |= MODEL_KEYS_CHANGED;
+	}
+	if (r == REQ_BASE && ok) {
+		memcpy(m->bases, m->stage_base,
+		       (size_t)m->nstage_bases * sizeof(*m->bases));
+		m->nbase = m->nstage_bases;
+		changed |= MODEL_BASE_CHANGED;
+	}
+	if (r == REQ_FINGERPRINT && ok)
+		changed |= MODEL_FINGERPRINT;
 	if (r == REQ_AIRPLANE && ok)
 		changed |= MODEL_STATUS_STALE;
 	m->nstage = m->nstage_nets = m->nstage_scans = m->nstage_profs = 0;
+	m->nstage_keys = m->nstage_bases = m->has_stage_detail = 0;
 	m->answered = r;
 	return changed | (ok ? 0 : MODEL_FAILED);
 }
@@ -216,6 +304,10 @@ int model_line(struct model *m, const char *line) {
 			return model_closed(m, line);
 		if (!strcmp(word, "connected") || !strcmp(word, "disconnected"))
 			return MODEL_STATUS_STALE;
+		if (!strcmp(word, "profiles"))
+			return MODEL_PROFILES_STALE;
+		if (!strcmp(word, "renamed"))
+			return model_renamed(m, line, 2);
 		if (!strcmp(word, "scan") &&
 		    proto_word(line, 2, m->scanned, sizeof(m->scanned)) == 0)
 			return MODEL_NETWORKS_STALE;
@@ -229,6 +321,17 @@ int model_line(struct model *m, const char *line) {
 		return model_stage_net(m, line);
 	if (proto_is(line, "profile"))
 		return model_profile_line(m, line);
+	if (proto_is(line, "key"))
+		return model_key_line(m, line);
+	if (proto_is(line, "base"))
+		return model_base_line(m, line);
+	if (proto_is(line, "renamed"))
+		return model_renamed(m, line, 1);
+	if (proto_is(line, "fingerprint")) {
+		if (model_head(m) == REQ_FINGERPRINT)
+			proto_word(line, 1, m->fingerprint, sizeof(m->fingerprint));
+		return 0;
+	}
 	if (proto_is(line, "OK") || proto_is(line, "ERROR"))
 		return model_answer(m, line);
 	return 0;
@@ -238,6 +341,7 @@ void model_offline(struct model *m) {
 	m->online = 0;
 	m->npending = 0;
 	m->nstage = m->nstage_nets = m->nstage_scans = m->nstage_profs = 0;
+	m->nstage_keys = m->nstage_bases = m->has_stage_detail = 0;
 	m->nal = 0;
 }
 
@@ -269,4 +373,20 @@ const struct m_prof *model_profile(const struct model *m, const char *name) {
 		if (!strcmp(m->profs[i].name, name))
 			return &m->profs[i];
 	return NULL;
+}
+
+const struct m_key *model_key(const struct model *m, const char *file,
+                              const char *name) {
+	for (int i = 0; i < m->nkey; i++)
+		if (!strcmp(m->keys[i].name, name) &&
+		    (!file || !strcmp(m->keys[i].file, file)))
+			return &m->keys[i];
+	return NULL;
+}
+
+const char *model_kv(const struct m_detail *d, const char *key) {
+	for (int i = 0; i < d->n; i++)
+		if (!strcmp(d->kv[i].key, key))
+			return d->kv[i].value;
+	return "-";
 }

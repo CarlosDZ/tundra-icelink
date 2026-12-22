@@ -10,6 +10,7 @@ void subnet_networks_format(const struct model *m, const char *iface,
                             struct buf *out);
 void subnet_virtual_format(const struct m_virt *v, int n, struct buf *out);
 int subnet_iface_ok(const char *s);
+int subnet_secret(const char *ssid, char *out, size_t size);
 int subnet_networks(const struct run_env *env, char **args, int n);
 int subnet_scan(const struct run_env *env, char **args, int n);
 int subnet_connect(const struct run_env *env, char **args, int n);

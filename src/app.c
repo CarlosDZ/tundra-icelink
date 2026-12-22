@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "network.h"
+#include "profiles.h"
 
 void app_init(struct app *a, int w, int h) {
 	memset(a, 0, sizeof(*a));
@@ -51,6 +52,8 @@ static void open_section(struct app *a, int button, int64_t now,
 	a->sec = (enum section)(SEC_NETWORK + button);
 	if (a->sec == SEC_NETWORK)
 		network_open(a, now, out);
+	else if (a->sec == SEC_PROFILES)
+		profiles_open(a, now, out);
 }
 
 static void menu_key(struct app *a, const struct key *k, int64_t now,
@@ -81,6 +84,10 @@ void app_key(struct app *a, const struct key *k, int64_t now,
 		network_key(a, k, now, out);
 		return;
 	}
+	if (a->sec == SEC_PROFILES) {
+		profiles_key(a, k, now, out);
+		return;
+	}
 	if (k->type == KEY_RELEASE)
 		return;
 	if (a->sec == SEC_MENU) {
@@ -97,6 +104,8 @@ void app_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
 		open_section(a, ref, now, out);
 	else if (a->sec == SEC_NETWORK)
 		network_click(a, kind, ref, now, out);
+	else if (a->sec == SEC_PROFILES)
+		profiles_click(a, kind, ref, now, out);
 }
 
 void app_line(struct app *a, const char *line, int64_t now, struct acts *out) {
@@ -104,6 +113,12 @@ void app_line(struct app *a, const char *line, int64_t now, struct acts *out) {
 	if (changed & MODEL_STATUS_STALE)
 		send(out, REQ_STATUS, "STATUS");
 	network_changed(a, changed, now, out);
+	profiles_changed(a, changed, out);
+}
+
+void app_sudo_done(struct app *a, int status, const char *text,
+                   struct acts *out) {
+	profiles_sudo_done(a, status, text, out);
 }
 
 void app_ip(struct app *a, enum ip_query q, const char *text) {

@@ -26,6 +26,9 @@ int launch_valid(enum launch_kind kind, int argc, char *const argv[]);
 int launch_argv(const struct launch_paths *p, enum launch_kind kind, int flags,
                 int argc, char *const argv[], char **out);
 int launch_start(struct launcher *l, const struct launch_paths *p);
+int launch_send(struct launcher *l, enum launch_kind kind, int flags, int argc,
+                char *const argv[]);
+int launch_recv(struct launcher *l, char *out, size_t size, int *status);
 int launch_run(struct launcher *l, enum launch_kind kind, int flags, int argc,
                char *const argv[], char *out, size_t size, int *status);
 void launch_stop(struct launcher *l);

@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "profiles.h"
+
 static void nw_msg(struct app *a, int err, const char *s) {
 	snprintf(a->net.msg, sizeof(a->net.msg), "%s", s);
 	a->net.msg_err = err;
@@ -161,7 +163,8 @@ static void nw_airplane(struct app *a, const struct node *n, struct acts *out) {
 	app_send(out, REQ_AIRPLANE, on ? "AIRPLANE off" : "AIRPLANE on");
 }
 
-static void nw_to_profile(struct app *a, const struct node *n) {
+static void nw_to_profile(struct app *a, const struct node *n,
+                          struct acts *out) {
 	const char *p = NULL;
 	if (n->kind == NODE_NET)
 		p = a->m.ifs[n->ifi].profile;
@@ -172,6 +175,7 @@ static void nw_to_profile(struct app *a, const struct node *n) {
 	snprintf(a->goto_profile, sizeof(a->goto_profile), "%s", p);
 	a->sec = SEC_PROFILES;
 	a->sel = SEC_PROFILES - SEC_NETWORK;
+	profiles_open(a, 0, out);
 }
 
 static void nw_move(struct app *a, const struct netmap *map, int cur, int drow,
@@ -265,7 +269,7 @@ void network_key(struct app *a, const struct key *k, int64_t now,
 	         n->kind != NODE_MORE)
 		nw_cmd(out, REQ_OTHER, "DISCONNECT", a->m.ifs[n->ifi].name, NULL);
 	else if (c == 'p')
-		nw_to_profile(a, n);
+		nw_to_profile(a, n, out);
 }
 
 void network_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
