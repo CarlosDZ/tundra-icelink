@@ -33,6 +33,14 @@ static void field(const char *line, const char *key, char *out, size_t size) {
 		snprintf(out, size, "-");
 }
 
+static int model_num(const char *line, const char *key, int none) {
+	char v[MODEL_NAME], *end;
+	if (proto_field(line, 2, key, v, sizeof(v)) < 0)
+		return none;
+	long n = strtol(v, &end, 10);
+	return end == v || *end || n < -100000 || n > 100000000 ? none : (int)n;
+}
+
 static int model_stage_iface(struct model *m, const char *line) {
 	if (model_head(m) != REQ_STATUS || m->nstage == MODEL_IFACES)
 		return 0;
@@ -47,6 +55,33 @@ static int model_stage_iface(struct model *m, const char *line) {
 	field(line, "bssid", f->bssid, sizeof(f->bssid));
 	field(line, "trusted", f->trusted, sizeof(f->trusted));
 	field(line, "radio", f->radio, sizeof(f->radio));
+	field(line, "kind", f->kind, sizeof(f->kind));
+	field(line, "mac", f->mac, sizeof(f->mac));
+	field(line, "mac-kind", f->mac_kind, sizeof(f->mac_kind));
+	field(line, "mac-vendor", f->mac_vendor, sizeof(f->mac_vendor));
+	field(line, "security", f->security, sizeof(f->security));
+	field(line, "gateway", f->gateway, sizeof(f->gateway));
+	field(line, "dns", f->dns, sizeof(f->dns));
+	field(line, "tor", f->tor, sizeof(f->tor));
+	field(line, "tor-bridge", f->tor_bridge, sizeof(f->tor_bridge));
+	field(line, "tor-from", f->tor_from, sizeof(f->tor_from));
+	field(line, "base-tor", f->base_tor, sizeof(f->base_tor));
+	field(line, "base-mac", f->base_mac, sizeof(f->base_mac));
+	field(line, "base-mac-vendor", f->base_mac_vendor,
+	      sizeof(f->base_mac_vendor));
+	field(line, "ssid-safe", f->ssid_safe, sizeof(f->ssid_safe));
+	field(line, "ssid-marks", f->ssid_marks, sizeof(f->ssid_marks));
+	f->signal = model_num(line, "signal", 0);
+	f->bars = model_num(line, "bars", -1);
+	f->channel = model_num(line, "channel", 0);
+	f->up = model_num(line, "up", -1);
+	f->lease = model_num(line, "lease", -1);
+	f->tor_progress = model_num(line, "tor-progress", -1);
+	char scanning[MODEL_NAME];
+	field(line, "scanning", scanning, sizeof(scanning));
+	f->scanning = !strcmp(scanning, "yes");
+	if (f->bars > 4)
+		f->bars = 4;
 	m->nstage++;
 	return 0;
 }
@@ -85,6 +120,11 @@ static int model_stage_net(struct model *m, const char *line) {
 	field(line, "bssid", n->bssid, sizeof(n->bssid));
 	field(line, "security", n->security, sizeof(n->security));
 	field(line, "profile", n->profile, sizeof(n->profile));
+	field(line, "ssid-safe", n->ssid_safe, sizeof(n->ssid_safe));
+	field(line, "ssid-marks", n->ssid_marks, sizeof(n->ssid_marks));
+	char hidden[MODEL_NAME];
+	field(line, "hidden", hidden, sizeof(hidden));
+	n->hidden = !strcmp(hidden, "yes");
 	n->freq = number(line, "freq");
 	n->signal = number(line, "signal");
 	m->nstage_nets++;
@@ -294,6 +334,17 @@ static int model_answer(struct model *m, const char *line) {
 	return changed | (ok ? 0 : MODEL_FAILED);
 }
 
+static int model_state(struct model *m, const char *line) {
+	char name[MODEL_NAME], state[MODEL_NAME];
+	if (proto_word(line, 2, name, sizeof(name)) < 0 ||
+	    proto_word(line, 3, state, sizeof(state)) < 0)
+		return 0;
+	for (int i = 0; i < m->nif; i++)
+		if (!strcmp(m->ifs[i].name, name))
+			snprintf(m->ifs[i].state, sizeof(m->ifs[i].state), "%s", state);
+	return MODEL_STATUS_STALE;
+}
+
 int model_line(struct model *m, const char *line) {
 	if (proto_is(line, "ALERT"))
 		return model_alert(m, line);
@@ -305,6 +356,8 @@ int model_line(struct model *m, const char *line) {
 			return model_closed(m, line);
 		if (!strcmp(word, "connected") || !strcmp(word, "disconnected"))
 			return MODEL_STATUS_STALE;
+		if (!strcmp(word, "state"))
+			return model_state(m, line);
 		if (!strcmp(word, "profiles"))
 			return MODEL_PROFILES_STALE;
 		if (!strcmp(word, "renamed"))

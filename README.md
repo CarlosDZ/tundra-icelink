@@ -86,7 +86,9 @@ network and internet, and the networks found hanging from its wifi
 interface, those with a profile first, then by signal; six are shown, the rest
 in `+N more`. A network without a profile asks only for its password, if it
 has one, and tundra-networkd makes its profile from the base. The card of the
-cursor says more and the keys that work on it. The virtual interfaces are read
+cursor says more and the keys that work on it. A network goes by the safe form
+of its name that tundra-networkd gives, with the marks of a suspicious one in
+red; the raw one is only sent back to connect. The virtual interfaces are read
 from tundra-ip and only seen.
 
 Profiles lists them in their order, the active one with a dot and those with

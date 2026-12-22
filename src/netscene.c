@@ -52,15 +52,65 @@ static int ns_supported(const char *sec) {
 	       !strcmp(sec, "wpa3") || !strcmp(sec, "wpa2/wpa3");
 }
 
+void netscene_span(long s, char *out, size_t size) {
+	if (s < 60)
+		snprintf(out, size, "%ld s", s);
+	else if (s < 3600)
+		snprintf(out, size, "%ld min", s / 60);
+	else if (s < 86400)
+		snprintf(out, size, "%ld h %02ld min", s / 3600, s / 60 % 60);
+	else
+		snprintf(out, size, "%ld d %ld h", s / 86400, s / 3600 % 24);
+}
+
+static int ns_set(const char *v) { return v[0] && strcmp(v, "-"); }
+
+static void ns_list(const char *in, char *out, size_t size) {
+	size_t k = 0;
+	for (const char *p = in; *p && k + 3 < size; p++) {
+		out[k++] = *p;
+		if (*p == ',')
+			out[k++] = ' ';
+	}
+	out[k] = '\0';
+}
+
+static void ns_mac(struct card *c, const char *what, const char *mac,
+                   const char *kind, const char *vendor) {
+	char v[CARD_TEXT] = "";
+	if (ns_set(vendor))
+		netmap_name(vendor, v, sizeof(v));
+	if (!ns_set(mac) && !ns_set(kind))
+		return;
+	ns_add(c, "%s %s%s%s%s%s%s", what, ns_set(mac) ? mac : "",
+	       ns_set(mac) && ns_set(kind) ? " " : "", ns_set(kind) ? kind : "",
+	       v[0] ? " (" : "", v, v[0] ? ")" : "");
+}
+
+static long ns_since(const struct app *a, int64_t now) {
+	return (long)((now - a->net.status_at) / 1000);
+}
+
 static void ns_card_iface(const struct app *a, const struct m_iface *f,
                           int64_t now, struct card *c) {
-	int wifi = netmap_is_wifi(&a->m, f->name);
+	int wifi = ns_set(f->kind) ? !strcmp(f->kind, "wifi")
+	                           : netmap_is_wifi(&a->m, f->name);
 	ns_add(c, "%s, %s", wifi ? "wifi" : "cable", f->state);
 	if (wifi && strcmp(f->radio, "on"))
 		ns_add(c, "radio %s", f->radio);
+	ns_mac(c, "mac", f->mac, f->mac_kind, f->mac_vendor);
+	if (ns_set(f->base_tor) || ns_set(f->base_mac)) {
+		char v[CARD_TEXT] = "";
+		if (ns_set(f->base_mac_vendor))
+			netmap_name(f->base_mac_vendor, v, sizeof(v));
+		ns_add(c, "base: tor %s, mac %s%s%s%s",
+		       ns_set(f->base_tor) ? f->base_tor : "-",
+		       ns_set(f->base_mac) ? f->base_mac : "-", v[0] ? " (" : "", v,
+		       v[0] ? ")" : "");
+	}
 	if (wifi) {
 		long age = model_scan_age(&a->m, f->name);
-		int busy = 0;
+		int busy = f->scanning;
 		for (int i = 0; i < a->net.nscanning; i++)
 			busy |= !strcmp(a->net.scanning[i], f->name);
 		if (busy)
@@ -88,18 +138,45 @@ static void ns_card_iface(const struct app *a, const struct m_iface *f,
 }
 
 static void ns_card_net(const struct app *a, const struct m_iface *f,
-                        struct card *c) {
+                        int64_t now, struct card *c) {
 	const struct m_net *x = ns_seen(&a->m, f->name, f->bssid);
+	char text[CARD_TEXT];
+	netmap_marks(f->ssid_marks, text, sizeof(text));
+	if (text[0]) {
+		c->warn |= 1u << c->n;
+		ns_add(c, "suspicious name %s", text);
+	}
 	if (strcmp(f->bssid, "-"))
 		ns_add(c, "bssid %s", f->bssid);
-	if (x) {
+	if (ns_set(f->security))
+		ns_add(c, "security %s", f->security);
+	else if (x)
 		ns_add(c, "security %s", x->security);
-		ns_band(c, x);
-	}
+	int ch = f->channel ? f->channel : x ? netscene_channel(x->freq) : 0;
+	int dbm = f->signal ? f->signal : x ? x->signal : 0;
+	if (ch && dbm)
+		ns_add(c, "channel %d, %d dBm", ch, dbm);
+	else if (ch)
+		ns_add(c, "channel %d", ch);
 	ns_add(c, "address %s", f->address);
-	ns_add(c, "profile %s", f->profile);
-	ns_add(c, "trusted %s", f->trusted);
-	ns_add(c, "state %s", f->state);
+	if (ns_set(f->gateway))
+		ns_add(c, "gateway %s", f->gateway);
+	if (ns_set(f->dns)) {
+		ns_list(f->dns, text, sizeof(text));
+		ns_add(c, "dns %s", text);
+	}
+	ns_add(c, "profile %s, trusted %s", f->profile, f->trusted);
+	if (strcmp(f->state, "connected"))
+		ns_add(c, "state %s", f->state);
+	if (f->up >= 0) {
+		netscene_span(f->up + ns_since(a, now), text, sizeof(text));
+		ns_add(c, "connected %s", text);
+	}
+	if (f->lease >= 0) {
+		long left = f->lease - ns_since(a, now);
+		netscene_span(left > 0 ? left : 0, text, sizeof(text));
+		ns_add(c, "lease %s left", text);
+	}
 	ns_add(c, "d disconnect  t tor  p profile");
 }
 
@@ -117,7 +194,13 @@ static void ns_card_tor(const struct m_tor *t, struct card *c) {
 }
 
 static void ns_card_found(const struct m_net *x, struct card *c) {
-	if (strcmp(x->ssid, "-"))
+	char marks[CARD_TEXT];
+	netmap_marks(x->ssid_marks, marks, sizeof(marks));
+	if (marks[0]) {
+		c->warn |= 1u << c->n;
+		ns_add(c, "suspicious name %s", marks);
+	}
+	if (strcmp(x->ssid, "-") && !x->hidden)
 		ns_add(c, "bssid %s", x->bssid);
 	else
 		ns_add(c, "hidden, bssid %s", x->bssid);
@@ -161,7 +244,7 @@ void netscene_card(const struct app *a, const struct netmap *map, int i,
 		ns_card_iface(a, &a->m.ifs[n->ifi], now, c);
 		break;
 	case NODE_NET:
-		ns_card_net(a, &a->m.ifs[n->ifi], c);
+		ns_card_net(a, &a->m.ifs[n->ifi], now, c);
 		break;
 	case NODE_INTERNET:
 		ns_add(c, netmap_tor(&a->m, a->m.ifs[n->ifi].name)
@@ -229,6 +312,8 @@ static void ns_node(struct scene *sc, const struct node *n, int y, int on,
 	x += n->pad;
 	if (n->info[0])
 		x = scene_put(sc, x + 1, y, n->info, A_DIM, FG_DEFAULT);
+	if (n->marks[0])
+		x = scene_put(sc, x + 1, y, n->marks, 0, FG_RED);
 	if (n->alert)
 		scene_put(sc, x + 1, y, "!", A_BOLD, FG_RED);
 	scene_zone_add(sc, (struct box){n->x, y, n->w, 1}, ZONE_NODE, ref);
@@ -319,7 +404,9 @@ static void ns_card_draw(struct scene *sc, const struct overlay *o) {
 	const struct box *b = &o->b;
 	for (int i = 0; i < o->c.n; i++)
 		scene_put(sc, b->x + 2, b->y + 1 + i, o->c.line[i], i ? 0 : A_BOLD,
-		          i == o->c.n - 1 && i ? FG_CYAN : FG_DEFAULT);
+		          o->c.warn >> i & 1     ? FG_RED
+		          : i == o->c.n - 1 && i ? FG_CYAN
+		                                 : FG_DEFAULT);
 	struct layer *l = scene_layer(sc, LAYER_CARD, 0, b->x, b->y);
 	scene_rect(sc, l, 25, 25, b->w * 100 - 50, b->h * 100 - 50, 40, "surface",
 	           "focus", 1);

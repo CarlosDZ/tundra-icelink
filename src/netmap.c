@@ -26,14 +26,35 @@ void netmap_name(const char *enc, char *out, size_t size) {
 	out[n] = '\0';
 }
 
+const char *netmap_bars_n(int n) {
+	static const char *const bars[] = {
+	    "\xe2\x96\x81", "\xe2\x96\x82", "\xe2\x96\x82\xe2\x96\x84",
+	    "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86",
+	    "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86\xe2\x96\x88"};
+	return bars[n < 0 ? 0 : n > 4 ? 4 : n];
+}
+
 const char *netmap_bars(int dbm) {
-	if (dbm >= -55)
-		return "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86\xe2\x96\x88";
-	if (dbm >= -67)
-		return "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86";
-	if (dbm >= -75)
-		return "\xe2\x96\x82\xe2\x96\x84";
-	return "\xe2\x96\x82";
+	return netmap_bars_n(dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -75 ? 2 : 1);
+}
+
+void netmap_marks(const char *marks, char *out, size_t size) {
+	size_t k = 0;
+	out[0] = '\0';
+	if (!size || !strcmp(marks, "-") || !marks[0])
+		return;
+	out[k++] = '[';
+	for (const char *p = marks; *p && k + 3 < size; p++) {
+		out[k++] = *p;
+		if (*p == ',')
+			out[k++] = ' ';
+	}
+	out[k++] = ']';
+	out[k] = '\0';
+}
+
+void netmap_ssid(const char *safe, const char *raw, char *out, size_t size) {
+	netmap_name(strcmp(safe, "-") && safe[0] ? safe : raw, out, size);
 }
 
 int netmap_is_wifi(const struct model *m, const char *iface) {
@@ -118,6 +139,8 @@ static int nm_width(const struct node *n) {
 	int w = text_width(n->label, strlen(n->label)) + n->pad;
 	if (n->info[0])
 		w += 1 + text_width(n->info, strlen(n->info));
+	if (n->marks[0])
+		w += 1 + text_width(n->marks, strlen(n->marks));
 	return w + (n->alert ? 2 : 0);
 }
 
@@ -150,15 +173,18 @@ static void nm_iface_info(const struct netmap_in *in, const struct m_iface *f,
 		snprintf(out, size, "wifi, airplane");
 	else if (wifi && !strcmp(f->radio, "off"))
 		snprintf(out, size, "wifi off");
-	else if (wifi && nm_listed(in->scanning, in->nscanning, f->name))
+	else if (wifi &&
+	         (f->scanning || nm_listed(in->scanning, in->nscanning, f->name)))
 		snprintf(out, size, "wifi, searching");
 	else
 		snprintf(out, size, "%s", wifi ? "wifi" : "cable");
 }
 
 int netmap_tor(const struct model *m, const char *iface) {
-	return m->t.tor.known && strcmp(m->t.tor.state, "off") &&
-	       !strcmp(m->t.tor.iface, iface);
+	if (m->t.tor.known)
+		return strcmp(m->t.tor.state, "off") && !strcmp(m->t.tor.iface, iface);
+	const struct m_iface *f = model_iface(m, iface);
+	return f && (!strcmp(f->tor, "on") || !strcmp(f->tor, "starting"));
 }
 
 static int nm_net_signal(const struct model *m, const struct m_iface *f) {
@@ -191,9 +217,13 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 			if (!n)
 				break;
 			if (strcmp(f->ssid, "-")) {
-				netmap_name(f->ssid, n->label, sizeof(n->label));
-				int dbm = nm_net_signal(m, f);
-				if (dbm)
+				netmap_ssid(f->ssid_safe, f->ssid, n->label, sizeof(n->label));
+				netmap_marks(f->ssid_marks, n->marks, sizeof(n->marks));
+				int dbm = f->signal ? f->signal : nm_net_signal(m, f);
+				if (f->bars >= 0)
+					snprintf(n->info, sizeof(n->info), "%s",
+					         netmap_bars_n(f->bars));
+				else if (dbm)
 					snprintf(n->info, sizeof(n->info), "%s", netmap_bars(dbm));
 			} else {
 				snprintf(n->label, sizeof(n->label), "%s", f->profile);
@@ -209,8 +239,10 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 			if (!n)
 				break;
 			snprintf(n->label, sizeof(n->label), "Tor");
-			if (strcmp(m->t.tor.state, "on"))
-				snprintf(n->info, sizeof(n->info), "%d%%", m->t.tor.progress);
+			int pct = m->t.tor.known ? m->t.tor.progress : f->tor_progress;
+			const char *st = m->t.tor.known ? m->t.tor.state : f->tor;
+			if (strcmp(st, "on"))
+				snprintf(n->info, sizeof(n->info), "%d%%", pct < 0 ? 0 : pct);
 		}
 		if (up) {
 			snprintf(key, sizeof(key), "w:%s", f->name);
@@ -233,9 +265,10 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 			if (!n)
 				break;
 			if (strcmp(x->ssid, "-"))
-				netmap_name(x->ssid, n->label, sizeof(n->label));
+				netmap_ssid(x->ssid_safe, x->ssid, n->label, sizeof(n->label));
 			else
 				snprintf(n->label, sizeof(n->label), "hidden");
+			netmap_marks(x->ssid_marks, n->marks, sizeof(n->marks));
 			snprintf(n->info, sizeof(n->info), "%s%s", netmap_bars(x->signal),
 			         strcmp(x->security, "open") ? "" : " open");
 			n->last = k == shown - 1 && shown == nf;

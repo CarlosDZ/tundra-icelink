@@ -55,6 +55,22 @@ int main(void) {
 	          MODEL_STATUS_STALE,
 	      "and a disconnection");
 
+	model_sent(&m, REQ_STATUS);
+	model_line(&m, "iface eth0 state connected profile - address - trusted "
+	               "no override - alert - ssid - bssid - radio - kind cable "
+	               "signal - bars 9 up - lease 30 scanning no dns - gateway "
+	               "10.0.0.1");
+	model_line(&m, "OK");
+	const struct m_iface *e = model_iface(&m, "eth0");
+	CHECK(e && e->bars == 4 && e->up == -1 && e->lease == 30 && !e->signal &&
+	          !e->scanning && !strcmp(e->dns, "-") &&
+	          !strcmp(e->gateway, "10.0.0.1") && !strcmp(e->ssid_safe, "-"),
+	      "the fields of the state, - when there is none");
+	CHECK(model_line(&m, "event state eth0 configuring") ==
+	              MODEL_STATUS_STALE &&
+	          !strcmp(e->state, "configuring"),
+	      "a state event changes it and asks the rest");
+
 	model_sent(&m, REQ_OTHER);
 	CHECK(model_line(&m, "ERROR unknown profile") == MODEL_FAILED &&
 	          !strcmp(m.error, "unknown profile") && !m.npending,

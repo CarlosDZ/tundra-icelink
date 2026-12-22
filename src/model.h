@@ -69,13 +69,21 @@ enum {
 struct m_iface {
 	char name[MODEL_NAME], state[MODEL_NAME], profile[MODEL_NAME];
 	char address[MODEL_NAME], ssid[MODEL_SSID], bssid[MODEL_NAME];
-	char trusted[MODEL_NAME], radio[MODEL_NAME];
+	char trusted[MODEL_NAME], radio[MODEL_NAME], kind[MODEL_NAME];
+	char mac[MODEL_NAME], mac_kind[MODEL_NAME], mac_vendor[MODEL_VALUE];
+	char security[MODEL_NAME], gateway[MODEL_NAME], dns[MODEL_VALUE];
+	char tor[MODEL_NAME], tor_bridge[MODEL_NAME], tor_from[MODEL_NAME];
+	char base_tor[MODEL_NAME], base_mac[MODEL_NAME];
+	char base_mac_vendor[MODEL_VALUE], ssid_safe[MODEL_VALUE];
+	char ssid_marks[MODEL_VALUE];
+	int signal, bars, channel, up, lease, tor_progress, scanning;
 };
 
 struct m_net {
 	char iface[MODEL_NAME], ssid[MODEL_SSID], bssid[MODEL_NAME];
 	char security[MODEL_NAME], profile[MODEL_NAME];
-	int freq, signal;
+	char ssid_safe[MODEL_VALUE], ssid_marks[MODEL_VALUE];
+	int freq, signal, hidden;
 };
 
 struct m_prof {

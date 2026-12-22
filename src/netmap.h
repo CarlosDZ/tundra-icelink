@@ -25,6 +25,7 @@ struct node {
 	enum node_kind kind;
 	int ifi, ref, row, x, y, w, pad, last, alert;
 	char label[NETMAP_LABEL], info[NETMAP_LABEL], key[NETMAP_KEY];
+	char marks[NETMAP_LABEL];
 };
 
 struct netmap_in {
@@ -48,6 +49,9 @@ int netmap_find(const struct netmap *map, const char *key);
 int netmap_near(const struct netmap *map, int row, int x);
 void netmap_name(const char *enc, char *out, size_t size);
 const char *netmap_bars(int dbm);
+const char *netmap_bars_n(int n);
+void netmap_marks(const char *marks, char *out, size_t size);
+void netmap_ssid(const char *safe, const char *raw, char *out, size_t size);
 int netmap_is_wifi(const struct model *m, const char *iface);
 int netmap_found(const struct model *m, int ifi, int *idx, int max);
 

@@ -315,6 +315,8 @@ void network_changed(struct app *a, int changed, int64_t now,
 	}
 	if (changed & MODEL_NETWORKS_CHANGED)
 		a->net.nets_at = now;
+	if (changed & MODEL_IFACES_CHANGED)
+		a->net.status_at = now;
 	if ((changed & MODEL_CREATED) && a->net.connect_if[0]) {
 		nw_cmd(out, REQ_OTHER, "CONNECT", m->created, a->net.connect_if);
 		a->net.connect_if[0] = '\0';

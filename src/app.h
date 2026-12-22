@@ -49,7 +49,7 @@ struct netview {
 	char cur[NETMAP_KEY];
 	char more[MODEL_IFACES][MODEL_NAME], scanning[MODEL_IFACES][MODEL_NAME];
 	char connect_if[MODEL_NAME], msg[APP_MSG];
-	int64_t nets_at, polled_at;
+	int64_t nets_at, polled_at, status_at;
 	struct field field;
 	struct m_virt virt[VIRT_MAX];
 };
