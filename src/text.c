@@ -130,3 +130,35 @@ size_t text_fit(const char *s, size_t n, int cols) {
 	}
 	return i;
 }
+
+static const char b64_tab[] =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+void b64_byte(struct b64s *e, unsigned char c) {
+	e->v = e->v << 8 | c;
+	if (++e->n < 3)
+		return;
+	char q[4] = {b64_tab[e->v >> 18 & 63], b64_tab[e->v >> 12 & 63],
+	             b64_tab[e->v >> 6 & 63], b64_tab[e->v & 63]};
+	buf_add(e->b, q, 4);
+	e->v = 0;
+	e->n = 0;
+}
+
+void b64_end(struct b64s *e) {
+	if (!e->n)
+		return;
+	unsigned v = e->v << (e->n == 1 ? 16 : 8);
+	char q[4] = {b64_tab[v >> 18 & 63], b64_tab[v >> 12 & 63],
+	             e->n == 2 ? b64_tab[v >> 6 & 63] : '=', '='};
+	buf_add(e->b, q, 4);
+	e->v = 0;
+	e->n = 0;
+}
+
+void buf_b64(struct buf *b, const unsigned char *p, size_t n) {
+	struct b64s e = {b, 0, 0};
+	for (size_t i = 0; i < n; i++)
+		b64_byte(&e, p[i]);
+	b64_end(&e);
+}

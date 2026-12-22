@@ -1,0 +1,47 @@
+> SUBSCRIBE
+OK
+> STATUS
+iface enp8s0 state idle profile - address - trusted no override - alert - ssid - bssid - radio -
+iface wlp3s0 state connected profile 500-cafe address 10.0.0.5/24 trusted no override - alert - ssid cafe bssid 02:00:00:00:01:00 radio on
+OK
+> ALERTS
+OK
+> NETWORKS
+OK
+> TOR
+tor starting progress 45 iface wlp3s0 bridge snowflake from switch guards 2871/3186
+OK
+> TOR wlp3s0 on
+OK
+> TOR wlp3s0 on obfs4
+OK
+> TOR wlp3s0 off
+OK
+> TOR wlp3s0 profile
+OK
+> TOR enp8s0 on
+ERROR no connection on the interface
+> TOR-CIRCUITS
+circuit 7 BUILT purpose GENERAL path $AAAA,$BBBB,$CCCC names alpha,beta,gamma countries de,nl,?? program git target github.com%3A443 pq yes
+circuit 8 BUILT purpose GENERAL path $DDDD,$EEEE,$FFFF names d,e,f countries fr,se,us program curl program-marks - target example.org%3A80 target-marks mixed pq no
+OK
+> TOR-IDENTITY
+ERROR new identity in 7 s
+> PROFILES
+profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac - tor on
+OK
+> TOR-MOAT obfs4
+OK
+event moat captcha
+> TOR-MOAT-CAPTCHA
+captcha 1/1 QUJD
+OK
+> TOR-MOAT-SOLVE 500-cafe abc
+OK
+event moat bridges 500-cafe 2
+> TOR-MOAT-SOLVE 500-cafe bad
+OK
+event moat wrong
+event moat captcha
+> TOR-MOAT webtunnel
+ERROR moat busy

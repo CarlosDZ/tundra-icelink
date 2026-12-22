@@ -14,6 +14,7 @@ enum node_kind {
 	NODE_IFACE,
 	NODE_NET,
 	NODE_INTERNET,
+	NODE_TOR,
 	NODE_FOUND,
 	NODE_MORE,
 	NODE_VIRT,
@@ -49,5 +50,7 @@ void netmap_name(const char *enc, char *out, size_t size);
 const char *netmap_bars(int dbm);
 int netmap_is_wifi(const struct model *m, const char *iface);
 int netmap_found(const struct model *m, int ifi, int *idx, int max);
+
+int netmap_tor(const struct model *m, const char *iface);
 
 #endif

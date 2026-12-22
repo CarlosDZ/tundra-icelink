@@ -20,12 +20,29 @@ struct cell {
 	unsigned char attr, fg, cont;
 };
 
-enum shape_kind { SH_RECT };
+enum shape_kind { SH_RECT, SH_DRAW };
 
 struct shape {
 	enum shape_kind kind;
 	int x, y, w, h, radius, px;
 	const char *fill, *line;
+	int image, alpha;
+};
+
+#define SCENE_IMAGES 56
+
+enum image_kind { IMG_DATA, IMG_CANVAS };
+
+struct scene_image {
+	int id, serial;
+	enum image_kind kind;
+	const char *b64;
+	const short *len;
+	size_t total;
+	int nchunk, stride;
+	int w, h;
+	const unsigned char *pix;
+	const char *colors;
 };
 
 struct layer {
@@ -45,7 +62,10 @@ struct scene {
 	struct layer l[SCENE_LAYERS];
 	struct shape s[SCENE_SHAPES];
 	struct zone z[SCENE_ZONES];
-	int nl, ns, nz, next_ms, oom;
+	struct scene_image im[SCENE_IMAGES];
+	unsigned char *pix;
+	size_t pixcap;
+	int nl, ns, nz, nim, next_ms, oom;
 };
 
 struct box {
@@ -64,6 +84,10 @@ struct layer *scene_layer(struct scene *sc, int id, int above, int col,
                           int row);
 void scene_rect(struct scene *sc, struct layer *l, int x, int y, int w, int h,
                 int radius, const char *fill, const char *line, int px);
+void scene_draw(struct scene *sc, struct layer *l, int image, int x, int y,
+                int w, int h, int alpha);
+void scene_image(struct scene *sc, const struct scene_image *im);
+unsigned char *scene_pixels(struct scene *sc, size_t n);
 void scene_zone_add(struct scene *sc, struct box b, enum zone_kind kind,
                     int ref);
 int scene_blink(struct scene *sc, int64_t now);

@@ -2,6 +2,7 @@
 #define ICELINK_MODEL_H
 
 #include "proto.h"
+#include "tormodel.h"
 
 #define MODEL_IFACES 16
 #define MODEL_ALERTS 32
@@ -32,6 +33,13 @@ enum req {
 	REQ_RENAME,
 	REQ_DELETE,
 	REQ_FINGERPRINT,
+	REQ_TOR,
+	REQ_TOR_SET,
+	REQ_IDENTITY,
+	REQ_CIRCUITS,
+	REQ_MOAT,
+	REQ_CAPTCHA,
+	REQ_SOLVE,
 };
 
 enum {
@@ -50,6 +58,12 @@ enum {
 	MODEL_PROFILES_STALE = 4096,
 	MODEL_FINGERPRINT = 8192,
 	MODEL_SAVED = 16384,
+	MODEL_TOR = 1 << 15,
+	MODEL_CIRCUITS = 1 << 16,
+	MODEL_MOAT = 1 << 17,
+	MODEL_CAPTCHA = 1 << 18,
+	MODEL_TOR_STALE = 1 << 19,
+	MODEL_IDENTITY = 1 << 20,
 };
 
 struct m_iface {
@@ -127,6 +141,7 @@ struct model {
 	int npending, online;
 	enum req answered;
 	char error[MODEL_ERROR], created[MODEL_NAME], scanned[MODEL_NAME];
+	struct torstate t;
 };
 
 void model_init(struct model *m);
@@ -142,5 +157,10 @@ const struct m_key *model_key(const struct model *m, const char *file,
                               const char *name);
 const char *model_kv(const struct m_detail *d, const char *key);
 void model_detail_line(struct m_detail *d, const char *line);
+int model_tor_line(struct model *m, enum req head, const char *line);
+int model_tor_event(struct model *m, const char *what, const char *rest);
+int model_tor_answer(struct model *m, enum req r, int ok);
+void model_tor_reset(struct model *m);
+const struct m_circ *model_circuit(const struct model *m, const char *id);
 
 #endif

@@ -5,6 +5,7 @@
 
 #include "network.h"
 #include "profiles.h"
+#include "torui.h"
 
 void app_init(struct app *a, int w, int h) {
 	memset(a, 0, sizeof(*a));
@@ -54,6 +55,8 @@ static void open_section(struct app *a, int button, int64_t now,
 		network_open(a, now, out);
 	else if (a->sec == SEC_PROFILES)
 		profiles_open(a, now, out);
+	else if (a->sec == SEC_TOR)
+		torui_open(a, out);
 }
 
 static void menu_key(struct app *a, const struct key *k, int64_t now,
@@ -88,6 +91,10 @@ void app_key(struct app *a, const struct key *k, int64_t now,
 		profiles_key(a, k, now, out);
 		return;
 	}
+	if (a->sec == SEC_TOR) {
+		torui_key(a, k, out);
+		return;
+	}
 	if (k->type == KEY_RELEASE)
 		return;
 	if (a->sec == SEC_MENU) {
@@ -112,8 +119,11 @@ void app_line(struct app *a, const char *line, int64_t now, struct acts *out) {
 	int changed = model_line(&a->m, line);
 	if (changed & MODEL_STATUS_STALE)
 		send(out, REQ_STATUS, "STATUS");
+	if (changed & MODEL_TOR_STALE)
+		send(out, REQ_TOR, "TOR");
 	network_changed(a, changed, now, out);
 	profiles_changed(a, changed, out);
+	torui_changed(a, changed, out);
 }
 
 void app_sudo_done(struct app *a, int status, const char *text,

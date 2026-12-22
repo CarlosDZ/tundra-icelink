@@ -1,5 +1,6 @@
 #include "screen.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -62,6 +63,20 @@ void screen_layer(const struct scene *sc, const struct layer *l,
 	buf_adds(b, head);
 	for (int i = l->first; i < l->first + l->n; i++) {
 		const struct shape *s = &sc->s[i];
+		if (s->kind == SH_DRAW) {
+			char id[24];
+			snprintf(id, sizeof(id), "; draw %d", s->image);
+			buf_adds(b, id);
+			num(b, s->x);
+			num(b, s->y);
+			num(b, s->w);
+			num(b, s->h);
+			if (s->alpha) {
+				snprintf(id, sizeof(id), " alpha %d", s->alpha);
+				buf_adds(b, id);
+			}
+			continue;
+		}
 		buf_adds(b, "; rect");
 		num(b, s->x);
 		num(b, s->y);
@@ -83,6 +98,119 @@ void screen_layer(const struct scene *sc, const struct layer *l,
 			buf_adds(b, px);
 		}
 	}
+}
+
+struct lbox {
+	int x0, y0, x1, y1;
+};
+
+static struct lbox lbox(const struct scene *sc, const struct layer *l) {
+	struct lbox b = {INT_MAX, INT_MAX, INT_MIN, INT_MIN};
+	for (int i = l->first; i < l->first + l->n; i++) {
+		const struct shape *s = &sc->s[i];
+		int x = l->col * 100 + s->x, y = l->row * 100 + s->y;
+		b.x0 = x < b.x0 ? x : b.x0;
+		b.y0 = y < b.y0 ? y : b.y0;
+		b.x1 = x + s->w > b.x1 ? x + s->w : b.x1;
+		b.y1 = y + s->h > b.y1 ? y + s->h : b.y1;
+	}
+	return b;
+}
+
+static int lover(const struct lbox *a, const struct lbox *b) {
+	return a->x0 < b->x1 && b->x0 < a->x1 && a->y0 < b->y1 && b->y0 < a->y1;
+}
+
+static int bbox(const struct scene_image *im, int *x0, int *y0, int *x1,
+                int *y1) {
+	*x0 = im->w;
+	*y0 = im->h;
+	*x1 = *y1 = -1;
+	for (int y = 0; y < im->h; y++)
+		for (int x = 0; x < im->w; x++)
+			if (im->pix[(size_t)y * (size_t)im->w + (size_t)x]) {
+				*x0 = x < *x0 ? x : *x0;
+				*x1 = x > *x1 ? x : *x1;
+				*y0 = y < *y0 ? y : *y0;
+				*y1 = y;
+			}
+	return *x1 >= 0;
+}
+
+static void upload_data(struct buf *out, const struct scene_image *im) {
+	char head[96];
+	for (int k = 0; k < im->nchunk; k++) {
+		size_t at = (size_t)k * (size_t)im->stride;
+		size_t n = im->len                               ? (size_t)im->len[k]
+		           : im->total - at < (size_t)im->stride ? im->total - at
+		                                                 : (size_t)im->stride;
+		snprintf(head, sizeof(head), "\x1b_frost image %d %s ", im->id,
+		         k == im->nchunk - 1 ? "data" : "part");
+		buf_adds(out, head);
+		buf_add(out, im->b64 + at, n);
+		buf_adds(out, "\x1b\\");
+	}
+}
+
+static void upload(struct buf *out, const struct scene_image *im) {
+	char head[96];
+	int x0, y0, x1, y1;
+	if (im->kind == IMG_DATA) {
+		upload_data(out, im);
+		return;
+	}
+	snprintf(head, sizeof(head), "\x1b_frost image %d canvas %d %d\x1b\\",
+	         im->id, im->w, im->h);
+	buf_adds(out, head);
+	if (im->colors) {
+		snprintf(head, sizeof(head), "\x1b_frost image %d colors 1 ", im->id);
+		buf_adds(out, head);
+		buf_adds(out, im->colors);
+		buf_adds(out, "\x1b\\");
+	}
+	if (!im->pix || !bbox(im, &x0, &y0, &x1, &y1))
+		return;
+	int bw = x1 - x0 + 1, band = 65536 / bw;
+	for (int y = y0; y <= y1; y += band) {
+		int rows = y1 + 1 - y < band ? y1 + 1 - y : band;
+		snprintf(head, sizeof(head), "\x1b_frost image %d zone %d %d %d %d ",
+		         im->id, x0, y, bw, rows);
+		buf_adds(out, head);
+		struct b64s e = {out, 0, 0};
+		for (int r = y; r < y + rows; r++)
+			for (int x = x0; x <= x1; x++)
+				b64_byte(&e, im->pix[(size_t)r * (size_t)im->w + (size_t)x]);
+		b64_end(&e);
+		buf_adds(out, "\x1b\\");
+	}
+}
+
+static void images(struct screen *s, const struct scene *sc, struct buf *out) {
+	int id[SCENE_IMAGES], serial[SCENE_IMAGES];
+	for (int i = 0; i < sc->nim; i++) {
+		const struct scene_image *im = &sc->im[i];
+		int k = 0;
+		while (k < s->nimg && s->img_id[k] != im->id)
+			k++;
+		if (k == s->nimg || s->img_serial[k] != im->serial)
+			upload(out, im);
+		id[i] = im->id;
+		serial[i] = im->serial;
+	}
+	for (int k = 0; k < s->nimg; k++) {
+		int kept = 0;
+		for (int i = 0; i < sc->nim; i++)
+			kept |= id[i] == s->img_id[k];
+		if (!kept) {
+			char drop[48];
+			snprintf(drop, sizeof(drop), "\x1b_frost image %d drop\x1b\\",
+			         s->img_id[k]);
+			buf_adds(out, drop);
+		}
+	}
+	memcpy(s->img_id, id, (size_t)sc->nim * sizeof(*id));
+	memcpy(s->img_serial, serial, (size_t)sc->nim * sizeof(*serial));
+	s->nimg = sc->nim;
 }
 
 static char *layer_of(const struct scene *sc, const struct layer *l) {
@@ -128,7 +256,9 @@ int screen_encode(struct screen *s, const struct scene *sc, struct buf *out) {
 		free(s->rows[y]);
 		s->rows[y] = r;
 	}
-	int ids[SCENE_LAYERS];
+	images(s, sc, out);
+	int ids[SCENE_LAYERS], last = -1, nsent = 0;
+	struct lbox sent[SCENE_LAYERS];
 	char *layer[SCENE_LAYERS];
 	for (int i = 0; i < sc->nl; i++) {
 		ids[i] = sc->l[i].id;
@@ -139,8 +269,16 @@ int screen_encode(struct screen *s, const struct scene *sc, struct buf *out) {
 			return -1;
 		}
 		int old = find(s->ids, s->nl, ids[i]);
-		if (old < 0 || strcmp(s->layer[old], layer[i]))
+		struct lbox box = lbox(sc, &sc->l[i]);
+		int send = old < 0 || old < last || strcmp(s->layer[old], layer[i]);
+		for (int k = 0; !send && k < nsent; k++)
+			send = lover(&box, &sent[k]);
+		if (send) {
 			buf_adds(out, layer[i]);
+			sent[nsent++] = box;
+		}
+		if (old >= 0)
+			last = old;
 	}
 	for (int i = 0; i < s->nl; i++) {
 		if (find(ids, sc->nl, s->ids[i]) < 0) {

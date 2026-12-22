@@ -72,6 +72,7 @@ void network_open(struct app *a, int64_t now, struct acts *out) {
 	a->net.msg[0] = '\0';
 	a->net.polled_at = now;
 	app_send(out, REQ_NETWORKS, "NETWORKS");
+	app_send(out, REQ_TOR, "TOR");
 	if (a->net.tab)
 		nw_ask_ip(out);
 }
@@ -270,6 +271,10 @@ void network_key(struct app *a, const struct key *k, int64_t now,
 		nw_cmd(out, REQ_OTHER, "DISCONNECT", a->m.ifs[n->ifi].name, NULL);
 	else if (c == 'p')
 		nw_to_profile(a, n, out);
+	else if (c == 't' && n->ifi >= 0 && n->kind != NODE_FOUND &&
+	         n->kind != NODE_MORE)
+		nw_cmd(out, REQ_TOR_SET, "TOR", a->m.ifs[n->ifi].name,
+		       netmap_tor(&a->m, a->m.ifs[n->ifi].name) ? "off" : "on");
 }
 
 void network_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
@@ -314,7 +319,7 @@ void network_changed(struct app *a, int changed, int64_t now,
 		nw_cmd(out, REQ_OTHER, "CONNECT", m->created, a->net.connect_if);
 		a->net.connect_if[0] = '\0';
 	}
-	if (changed & MODEL_FAILED) {
+	if ((changed & MODEL_FAILED) && m->answered != REQ_TOR) {
 		if (m->answered == REQ_NEW)
 			a->net.connect_if[0] = '\0';
 		if (a->sec == SEC_NETWORK)

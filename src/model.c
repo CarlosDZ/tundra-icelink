@@ -277,6 +277,7 @@ static int model_answer(struct model *m, const char *line) {
 		m->nkey = m->nstage_keys;
 		changed |= MODEL_KEYS_CHANGED;
 	}
+	changed |= model_tor_answer(m, r, ok);
 	if (r == REQ_BASE && ok) {
 		memcpy(m->bases, m->stage_base,
 		       (size_t)m->nstage_bases * sizeof(*m->bases));
@@ -311,7 +312,10 @@ int model_line(struct model *m, const char *line) {
 		if (!strcmp(word, "scan") &&
 		    proto_word(line, 2, m->scanned, sizeof(m->scanned)) == 0)
 			return MODEL_NETWORKS_STALE;
-		return 0;
+		const char *rest = strchr(line, ' ');
+		while (rest && *rest == ' ')
+			rest++;
+		return rest ? model_tor_event(m, word, rest) : 0;
 	}
 	if (proto_is(line, "iface"))
 		return model_stage_iface(m, line);
@@ -334,7 +338,7 @@ int model_line(struct model *m, const char *line) {
 	}
 	if (proto_is(line, "OK") || proto_is(line, "ERROR"))
 		return model_answer(m, line);
-	return 0;
+	return model_tor_line(m, model_head(m), line);
 }
 
 void model_offline(struct model *m) {
@@ -343,6 +347,7 @@ void model_offline(struct model *m) {
 	m->nstage = m->nstage_nets = m->nstage_scans = m->nstage_profs = 0;
 	m->nstage_keys = m->nstage_bases = m->has_stage_detail = 0;
 	m->nal = 0;
+	model_tor_reset(m);
 }
 
 int model_alerted(const struct model *m, const char *iface,

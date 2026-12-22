@@ -6,6 +6,7 @@
 #include "call.h"
 #include "subnet.h"
 #include "subprof.h"
+#include "subtor.h"
 
 void sub_status_format(const struct model *m, struct buf *out) {
 	for (int i = 0; i < m->nif; i++) {
@@ -61,6 +62,14 @@ const struct sub subs[] = {
     {"profile fingerprint", "<profile>", 1, 1, 0, subprof_fingerprint},
     {"base", "[interface]", 0, 1, 0, subprof_base},
     {"base set", "<interface> [<key> <value>]...", 1, 29, 1, subprof_base_set},
+    {"tor", "", 0, 0, 0, subtor_status},
+    {"tor on", "[interface] [obfs4|snowflake|meek|file|none]", 0, 2, 0,
+     subtor_on},
+    {"tor off", "[interface]", 0, 1, 0, subtor_off},
+    {"tor profile", "[interface]", 0, 1, 0, subtor_profile},
+    {"tor circuits", "[text]", 0, 1, 0, subtor_circuits},
+    {"tor newnym", "", 0, 0, 0, subtor_newnym},
+    {"bridges", "[profile] [obfs4|webtunnel]", 0, 2, 0, subtor_bridges},
 };
 
 const int nsubs = (int)(sizeof(subs) / sizeof(subs[0]));

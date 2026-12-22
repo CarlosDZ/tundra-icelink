@@ -2,12 +2,15 @@
 #include "ipout.c"
 #include "keys.c"
 #include "model.c"
+#include "modeltor.c"
 #include "netmap.c"
 #include "network.c"
 #include "profiles.c"
 #include "proto.c"
 #include "test.h"
 #include "text.c"
+#include "torfind.c"
+#include "torui.c"
 #include "width.c"
 
 #include "net-fixture.h"
@@ -244,5 +247,24 @@ int main(void) {
 	keys("\r\x03");
 	CHECK(out.n == 1 && out.a[0].kind == ACT_QUIT,
 	      "Ctrl+C quits from the field");
+	start();
+	go("n:wlp3s0");
+	keys("t");
+	CHECK(sent("TOR wlp3s0 on") && out.a[0].req == REQ_TOR_SET,
+	      "t puts tor on the connection");
+	line("event tor on progress 100 iface wlp3s0 bridge - from switch");
+	go("t:wlp3s0");
+	keys("t");
+	CHECK(sent("TOR wlp3s0 off"), "and takes it off");
+	model_sent(&a.m, REQ_TOR_SET);
+	line("OK");
+	CHECK(sent("TOR"), "then asks for its state");
+	model_sent(&a.m, REQ_TOR);
+	line("ERROR unknown command");
+	CHECK(!a.net.msg[0], "a tundra-networkd without tor says nothing");
+	model_sent(&a.m, REQ_TOR_SET);
+	line("ERROR no connection on the interface");
+	CHECK(!strcmp(a.net.msg, "no connection on the interface") && a.net.msg_err,
+	      "a refusal is said");
 	return test_summary();
 }

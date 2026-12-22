@@ -156,6 +156,11 @@ static void nm_iface_info(const struct netmap_in *in, const struct m_iface *f,
 		snprintf(out, size, "%s", wifi ? "wifi" : "cable");
 }
 
+int netmap_tor(const struct model *m, const char *iface) {
+	return m->t.tor.known && strcmp(m->t.tor.state, "off") &&
+	       !strcmp(m->t.tor.iface, iface);
+}
+
 static int nm_net_signal(const struct model *m, const struct m_iface *f) {
 	for (int i = 0; i < m->nnet; i++)
 		if (!strcmp(m->nets[i].bssid, f->bssid) &&
@@ -166,7 +171,7 @@ static int nm_net_signal(const struct model *m, const struct m_iface *f) {
 
 static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 	const struct model *m = in->m;
-	int col[3] = {0, 0, 0};
+	int col[4] = {0, 0, 0, 0};
 	int start = map->nn;
 	char key[NETMAP_KEY];
 	for (int i = 0; i < m->nif; i++) {
@@ -197,13 +202,23 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 				snprintf(n->info, sizeof(n->info), "%s", f->state);
 			n->alert = model_alerted(m, f->name, NULL);
 		}
+		int tor = up && netmap_tor(m, f->name);
+		if (tor) {
+			snprintf(key, sizeof(key), "t:%s", f->name);
+			n = nm_add(map, NODE_TOR, i, i, 2, key);
+			if (!n)
+				break;
+			snprintf(n->label, sizeof(n->label), "Tor");
+			if (strcmp(m->t.tor.state, "on"))
+				snprintf(n->info, sizeof(n->info), "%d%%", m->t.tor.progress);
+		}
 		if (up) {
 			snprintf(key, sizeof(key), "w:%s", f->name);
-			n = nm_add(map, NODE_INTERNET, i, i, 2, key);
+			n = nm_add(map, NODE_INTERNET, i, i, 3, key);
 			if (!n)
 				break;
 			snprintf(n->label, sizeof(n->label), "internet");
-			snprintf(n->info, sizeof(n->info), "direct");
+			snprintf(n->info, sizeof(n->info), "%s", tor ? "by tor" : "direct");
 		}
 		int idx[MODEL_NETS];
 		int nf = netmap_found(m, i, idx, MODEL_NETS);
@@ -243,7 +258,8 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 		if (n->kind != NODE_FOUND && n->kind != NODE_MORE && n->w > col[n->x])
 			col[n->x] = n->w;
 	}
-	int x[3] = {1, 1 + col[0] + 4, 1 + col[0] + 4 + col[1] + 4};
+	int x[4] = {1, 1 + col[0] + 4, 1 + col[0] + 4 + col[1] + 4, 0};
+	x[3] = x[2] + (col[2] ? col[2] + 4 : 0);
 	for (int k = start; k < map->nn; k++) {
 		struct node *n = &map->n[k];
 		int tree = n->kind == NODE_FOUND || n->kind == NODE_MORE;

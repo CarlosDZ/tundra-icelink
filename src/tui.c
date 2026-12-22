@@ -1,6 +1,8 @@
 #include "tui.h"
 
 #include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdio.h>
@@ -61,6 +63,45 @@ static void tui_ip_query(struct tui *t, const struct act *x) {
 }
 
 static void tui_apply(struct tui *t, struct acts *acts);
+
+static char *tui_file(const char *dir, const char *name, size_t max,
+                      size_t *len) {
+	char path[PATH_MAX];
+	if (!dir ||
+	    snprintf(path, sizeof(path), "%s/%s", dir, name) >= (int)sizeof(path))
+		return NULL;
+	int fd = open(path, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return NULL;
+	char *data = malloc(max + 1);
+	size_t n = 0;
+	ssize_t r = 1;
+	while (data && n < max && (r = read(fd, data + n, max - n)) > 0)
+		n += (size_t)r;
+	close(fd);
+	if (!data || r < 0 || n == max) {
+		free(data);
+		return NULL;
+	}
+	data[n] = '\0';
+	*len = n;
+	return data;
+}
+
+static const struct tormap *tui_map(const char *dir) {
+	static struct tormap m;
+	size_t n = 0, ncc = 0;
+	char *toa = tui_file(dir, "worldmap.toa", TORMAP_FILE, &n);
+	char *cc = NULL;
+	if (toa && tormap_size((const unsigned char *)toa, n, &m.w, &m.h) == 0 &&
+	    (cc = tui_file(dir, "countries", 64 * TORMAP_COUNTRIES, &ncc))) {
+		buf_b64(&m.b64, (const unsigned char *)toa, n);
+		tormap_countries(&m, cc);
+	}
+	free(toa);
+	free(cc);
+	return m.b64.n && !m.b64.oom ? &m : NULL;
+}
 
 static int tui_askpass(void) {
 	const char *v = getenv("SUDO_ASKPASS");
@@ -209,6 +250,7 @@ int tui_run(const struct run_env *env) {
 	term_size(&tm, &w, &h);
 	app_init(&t.a, w, h);
 	t.a.askpass = tui_askpass();
+	t.a.map = tui_map(env->share);
 	t.env = env;
 	netd_init(&t.nd, env->netd);
 	t.now = clock_ms();
@@ -333,6 +375,7 @@ int tui_headless(const struct run_env *env, int w, int h) {
 	char line[1024], keys[1024];
 	app_init(&t.a, w, h);
 	t.a.askpass = tui_askpass();
+	t.a.map = tui_map(env->share);
 	t.env = env;
 	netd_init(&t.nd, env->netd);
 	tui_netd(&t, 0);

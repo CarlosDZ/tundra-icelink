@@ -49,7 +49,8 @@ static int relaunch(struct launcher *l, int argc, char **argv) {
 int main(int argc, char **argv) {
 	static struct launcher l = {-1, -1};
 	struct cli c;
-	struct run_env env = {setting("ICELINK_NETD", NETD_PATH), &l};
+	struct run_env env = {setting("ICELINK_NETD", NETD_PATH), &l,
+	                      setting("ICELINK_SHARE", TUNDRA_ICELINK_SHARE)};
 	int rc;
 	switch (cli_parse(argc, argv, &c)) {
 	case CLI_VERSION:

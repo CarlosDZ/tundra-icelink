@@ -6,6 +6,7 @@
 #include "netscene.h"
 #include "profscene.h"
 #include "text.h"
+#include "torscene.h"
 #include "width.h"
 
 static const char *const button_name[BUTTONS] = {"Network", "Profiles", "Tor",
@@ -26,13 +27,14 @@ static int sc_reset(struct scene *sc, int w, int h) {
 	sc->h = h;
 	for (size_t i = 0; i < n; i++)
 		sc->cells[i] = (struct cell){" ", 0, FG_DEFAULT, 0};
-	sc->nl = sc->ns = sc->nz = sc->oom = 0;
+	sc->nl = sc->ns = sc->nz = sc->nim = sc->oom = 0;
 	sc->next_ms = -1;
 	return 0;
 }
 
 void scene_free(struct scene *sc) {
 	free(sc->cells);
+	free(sc->pix);
 	memset(sc, 0, sizeof(*sc));
 }
 
@@ -94,9 +96,53 @@ void scene_rect(struct scene *sc, struct layer *l, int x, int y, int w, int h,
                 int radius, const char *fill, const char *line, int px) {
 	if (!l || sc->ns == SCENE_SHAPES)
 		return;
-	sc->s[sc->ns++] =
-	    (struct shape){SH_RECT, x, y, w, h, radius, px, fill, line};
+	sc->s[sc->ns++] = (struct shape){.kind = SH_RECT,
+	                                 .x = x,
+	                                 .y = y,
+	                                 .w = w,
+	                                 .h = h,
+	                                 .radius = radius,
+	                                 .px = px,
+	                                 .fill = fill,
+	                                 .line = line};
 	l->n++;
+}
+
+void scene_draw(struct scene *sc, struct layer *l, int image, int x, int y,
+                int w, int h, int alpha) {
+	if (!l || sc->ns == SCENE_SHAPES)
+		return;
+	sc->s[sc->ns++] = (struct shape){.kind = SH_DRAW,
+	                                 .x = x,
+	                                 .y = y,
+	                                 .w = w,
+	                                 .h = h,
+	                                 .image = image,
+	                                 .alpha = alpha};
+	l->n++;
+}
+
+unsigned char *scene_pixels(struct scene *sc, size_t n) {
+	if (n > sc->pixcap) {
+		unsigned char *p = realloc(sc->pix, n);
+		if (!p) {
+			sc->oom = 1;
+			return NULL;
+		}
+		sc->pix = p;
+		sc->pixcap = n;
+	}
+	if (n)
+		memset(sc->pix, 0, n);
+	return sc->pix;
+}
+
+void scene_image(struct scene *sc, const struct scene_image *im) {
+	for (int i = 0; i < sc->nim; i++)
+		if (sc->im[i].id == im->id)
+			return;
+	if (sc->nim < SCENE_IMAGES)
+		sc->im[sc->nim++] = *im;
 }
 
 void scene_zone_add(struct scene *sc, struct box b, enum zone_kind kind,
@@ -199,6 +245,8 @@ int scene_build(struct scene *sc, const struct app *a, int64_t now) {
 		netscene_build(sc, a, now);
 	} else if (a->sec == SEC_PROFILES) {
 		profscene_build(sc, a);
+	} else if (a->sec == SEC_TOR) {
+		torscene_build(sc, a);
 	} else {
 		scene_put(sc, 1, sc->h - 1, "Esc menu", A_DIM, FG_DEFAULT);
 	}

@@ -1,5 +1,6 @@
 #include "ipout.c"
 #include "model.c"
+#include "modeltor.c"
 #include "netmap.c"
 #include "proto.c"
 #include "test.h"
@@ -108,5 +109,22 @@ int main(void) {
 	model_init(&m);
 	build(0);
 	CHECK(map.nn == 0, "nothing known, no map");
+	m.online = 1;
+	fx_feed(&m, REQ_STATUS, fx_status);
+	fx_feed(&m, REQ_NETWORKS, fx_networks);
+	model_line(&m, "event tor starting progress 40 iface wlp3s0 bridge - from "
+	               "switch");
+	build(0);
+	const struct node *t = at("t:wlp3s0"), *tw = at("w:wlp3s0"),
+	                  *cw = at("w:enp8s0");
+	CHECK(t && tw && cw && t->row == tw->row && t->x < tw->x &&
+	          tw->x == cw->x && !strcmp(t->info, "40%") &&
+	          !strcmp(tw->info, "by tor") && !strcmp(cw->info, "direct") &&
+	          !at("t:enp8s0"),
+	      "Tor goes before internet on its branch, internet still lined up");
+	model_line(&m, "event tor off progress 0 iface - bridge - from -");
+	build(0);
+	CHECK(!at("t:wlp3s0") && !strcmp(at("w:wlp3s0")->info, "direct"),
+	      "off, it goes");
 	return test_summary();
 }

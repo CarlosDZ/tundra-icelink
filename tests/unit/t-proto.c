@@ -17,8 +17,19 @@ int main(void) {
 	CHECK(proto_field(st, 2, "cafe", v, sizeof(v)) < 0, "a value is not a key");
 	CHECK(proto_field(st, 2, "mac", v, sizeof(v)) < 0, "a missing key");
 	const char *bad = "profile x invalid -- state connected";
-	CHECK(proto_field(bad, 2, "state", v, sizeof(v)) < 0,
-	      "the free text after -- holds no field");
+	CHECK(proto_field(bad, 3, "state", v, sizeof(v)) < 0,
+	      "the free text after -- as a key holds no field");
+	const char *dashes = "iface wlp3s0 ssid -- bssid 52:54:00:12:34:56";
+	CHECK(proto_field(dashes, 2, "ssid", v, sizeof(v)) == 0 &&
+	          !strcmp(v, "--") &&
+	          proto_field(dashes, 2, "bssid", v, sizeof(v)) == 0 &&
+	          !strcmp(v, "52:54:00:12:34:56"),
+	      "a network called -- is a value, not the free text");
+	const char *minus = "iface wlp3s0 ssid -x bssid 52:54:00:12:34:56";
+	CHECK(proto_field(minus, 2, "ssid", v, sizeof(v)) == 0 &&
+	          !strcmp(v, "-x") &&
+	          proto_field(minus, 2, "bssid", v, sizeof(v)) == 0,
+	      "a network called -x too");
 	char tiny[4];
 	CHECK(proto_field(st, 2, "profile", tiny, sizeof(tiny)) < 0,
 	      "a value that does not fit");
@@ -39,6 +50,9 @@ int main(void) {
 	      "a lone dash is encoded");
 	CHECK(proto_encode("a-b", 3, e, sizeof(e)) > 0 && !strcmp(e, "a-b"),
 	      "a dash inside is kept");
+	CHECK(proto_encode("--", 2, e, sizeof(e)) > 0 && !strcmp(e, "%2D-") &&
+	          proto_encode("-x", 2, e, sizeof(e)) > 0 && !strcmp(e, "%2Dx"),
+	      "a dash in front is encoded");
 
 	CHECK(proto_is("OK", "OK") && proto_is("ERROR x", "ERROR") &&
 	          !proto_is("OKAY", "OK"),

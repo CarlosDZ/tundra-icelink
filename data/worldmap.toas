@@ -1,0 +1,11 @@
+size = 192 80
+
+palette {
+	. = clear
+	l = border 4c566a
+}
+
+base {
+	png = worldmap.png
+}
+

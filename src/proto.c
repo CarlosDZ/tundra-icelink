@@ -34,12 +34,12 @@ int proto_field(const char *line, int from, const char *key, char *out,
 	size_t klen = strlen(key);
 	for (int i = 0; *p; i++) {
 		size_t len = strcspn(p, " ");
-		if (len == 2 && !strncmp(p, "--", 2))
+		int at_key = i >= from && (i - from) % 2 == 0;
+		if (at_key && len == 2 && !strncmp(p, "--", 2))
 			return -1;
 		const char *v = skip(p + len);
 		size_t vlen = strcspn(v, " ");
-		if (i >= from && (i - from) % 2 == 0 && len == klen &&
-		    !strncmp(p, key, klen) && *v)
+		if (at_key && len == klen && !strncmp(p, key, klen) && *v)
 			return copy(v, vlen, out, size);
 		p = v;
 	}
@@ -96,10 +96,9 @@ static int bare(unsigned char c) {
 
 int proto_encode(const char *in, size_t n, char *out, size_t size) {
 	size_t k = 0;
-	int dash = n == 1 && in[0] == '-';
 	for (size_t i = 0; i < n; i++) {
 		unsigned char c = (unsigned char)in[i];
-		int keep = c && bare(c) && !dash;
+		int keep = c && bare(c) && !(i == 0 && c == '-');
 		if (k + (keep ? 1 : 3) >= size)
 			return -1;
 		if (keep)

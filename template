@@ -4,7 +4,7 @@ version=0.1
 revision=0
 depends="tundra-libblueice>=0.1_0 libseccomp"
 build_style=gnu-makefile
-hostmakedepends="pkg-config"
+hostmakedepends="pkg-config tundra-libtoa"
 makedepends="tundra-libblueice-devel libseccomp-devel"
 make_check_target=check-unit
 short_desc="Network tool of Tundra OS"

@@ -10,6 +10,7 @@
 struct run_env {
 	const char *netd;
 	struct launcher *launch;
+	const char *share;
 };
 
 struct sub {

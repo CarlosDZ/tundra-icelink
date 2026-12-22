@@ -10,6 +10,8 @@ struct screen {
 	int ids[SCENE_LAYERS];
 	char *layer[SCENE_LAYERS];
 	int nl;
+	int img_id[SCENE_IMAGES], img_serial[SCENE_IMAGES];
+	int nimg;
 };
 
 int screen_encode(struct screen *s, const struct scene *sc, struct buf *out);

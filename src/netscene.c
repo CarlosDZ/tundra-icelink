@@ -79,7 +79,8 @@ static void ns_card_iface(const struct app *a, const struct m_iface *f,
 	if (has && !up)
 		n += (size_t)snprintf(keys + n, sizeof(keys) - n, "c connect  ");
 	if (up)
-		n += (size_t)snprintf(keys + n, sizeof(keys) - n, "d disconnect  ");
+		n += (size_t)snprintf(keys + n, sizeof(keys) - n,
+		                      "d disconnect  t tor  ");
 	if (wifi)
 		snprintf(keys + n, sizeof(keys) - n, "s search  w airplane");
 	if (keys[0])
@@ -99,7 +100,20 @@ static void ns_card_net(const struct app *a, const struct m_iface *f,
 	ns_add(c, "profile %s", f->profile);
 	ns_add(c, "trusted %s", f->trusted);
 	ns_add(c, "state %s", f->state);
-	ns_add(c, "d disconnect  p profile");
+	ns_add(c, "d disconnect  t tor  p profile");
+}
+
+static void ns_card_tor(const struct m_tor *t, struct card *c) {
+	if (!strcmp(t->state, "on"))
+		ns_add(c, "on");
+	else
+		ns_add(c, "%s, %d%%", t->state, t->progress);
+	ns_add(c, "bridge %s", strcmp(t->bridge, "-") ? t->bridge : "none");
+	if (!strcmp(t->from, "switch"))
+		ns_add(c, "from the switch, until it disconnects");
+	else if (strcmp(t->from, "-"))
+		ns_add(c, "from the %s", t->from);
+	ns_add(c, "t off");
 }
 
 static void ns_card_found(const struct m_net *x, struct card *c) {
@@ -150,7 +164,12 @@ void netscene_card(const struct app *a, const struct netmap *map, int i,
 		ns_card_net(a, &a->m.ifs[n->ifi], c);
 		break;
 	case NODE_INTERNET:
-		ns_add(c, "direct, through the gateway");
+		ns_add(c, netmap_tor(&a->m, a->m.ifs[n->ifi].name)
+		              ? "by tor; nothing goes out outside it"
+		              : "direct, through the gateway");
+		break;
+	case NODE_TOR:
+		ns_card_tor(&a->m.t.tor, c);
 		break;
 	case NODE_FOUND:
 		ns_card_found(&a->m.nets[n->ref], c);

@@ -2,6 +2,7 @@
 #include "ipout.c"
 #include "keys.c"
 #include "model.c"
+#include "modeltor.c"
 #include "netmap.c"
 #include "netscene.c"
 #include "network.c"
@@ -11,6 +12,10 @@
 #include "scene.c"
 #include "test.h"
 #include "text.c"
+#include "torfind.c"
+#include "tormap.c"
+#include "torscene.c"
+#include "torui.c"
 #include "width.c"
 
 static struct app a;

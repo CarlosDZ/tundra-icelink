@@ -8,6 +8,8 @@
 #include "model.h"
 #include "netmap.h"
 #include "profstate.h"
+#include "tormap.h"
+#include "torview.h"
 
 #define APP_ACTS 8
 #define APP_MSG 160
@@ -59,8 +61,10 @@ struct app {
 	struct model m;
 	struct netview net;
 	struct profview prof;
+	struct torview tor;
 	char goto_profile[MODEL_NAME];
 	int sudo_busy, askpass;
+	const struct tormap *map;
 };
 
 void app_init(struct app *a, int w, int h);

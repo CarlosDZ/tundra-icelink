@@ -6,12 +6,14 @@ PREFIX ?= /usr
 TUNDRA_IP_PATH ?= /usr/bin/tundra-ip
 TUNDRA_SUDO_PATH ?= /usr/bin/sudo
 TUNDRA_ICELINK_PATH ?= $(PREFIX)/bin/icelink
+TUNDRA_ICELINK_SHARE ?= $(PREFIX)/share/tundra-icelink
 
 TUNDRA_STD  = -std=c11
 TUNDRA_DEFS = -D_GNU_SOURCE -DTUNDRA_ICELINK_VERSION=\"$(VERSION)\" \
               -DTUNDRA_IP_PATH=\"$(TUNDRA_IP_PATH)\" \
               -DTUNDRA_SUDO_PATH=\"$(TUNDRA_SUDO_PATH)\" \
-              -DTUNDRA_ICELINK_PATH=\"$(TUNDRA_ICELINK_PATH)\"
+              -DTUNDRA_ICELINK_PATH=\"$(TUNDRA_ICELINK_PATH)\" \
+              -DTUNDRA_ICELINK_SHARE=\"$(TUNDRA_ICELINK_SHARE)\"
 TUNDRA_INC  = -Isrc
 
 PKG_CONFIG ?= pkg-config
@@ -28,6 +30,15 @@ TEST_ENV = $(if $(DEV_BUILDS),LD_LIBRARY_PATH=$(subst $(empty) ,:,$(strip $(DEV_
 
 CFLAGS ?= -Wall -Wextra -O2
 
+TOA_DEV ?= $(wildcard ../tundra-libtoa)
+CONF_DEV ?= $(wildcard ../tundra-libconf)
+TOA_LIBS = $(foreach d,$(TOA_DEV) $(CONF_DEV),$(abspath $(d))/build)
+TOA ?= toa
+ifneq ($(TOA_DEV),)
+TOA = LD_LIBRARY_PATH=$(subst $(empty) ,:,$(strip $(TOA_LIBS))) \
+      $(abspath $(TOA_DEV))/build/toa
+endif
+
 TARGET = icelink
 
 BUILD = build
@@ -36,7 +47,18 @@ HDRS = $(wildcard src/*.h)
 OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 DEPS = $(OBJS:.o=.d)
 
-all: $(TARGET)
+SHARE = $(BUILD)/share
+DATA = $(SHARE)/worldmap.toa $(SHARE)/countries
+
+all: $(TARGET) $(DATA)
+
+$(SHARE)/worldmap.toa: data/worldmap.toas data/worldmap.png
+	@mkdir -p $(dir $@)
+	$(TOA) build $< -o $@
+
+$(SHARE)/countries: data/countries
+	@mkdir -p $(dir $@)
+	cp $< $@
 
 $(TARGET): $(OBJS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(TUNDRA_LIBS)
@@ -88,17 +110,20 @@ check-unit: $(UNIT_TESTS)
 	@rc=0; for t in $(UNIT_TESTS); do echo "# $$t"; $(TEST_ENV) $$t || rc=1; \
 		done; exit $$rc
 
-check: check-unit $(TARGET) $(TEST_ICELINK) $(TEST_PLAIN) $(TEST_TOOLS)
+check: check-unit $(TARGET) $(DATA) $(TEST_ICELINK) $(TEST_PLAIN) $(TEST_TOOLS)
 	@$(TEST_ENV) sh tests/sys/run.sh
 
 .PHONY: all install uninstall clean check check-unit
 
 DESTDIR ?=
 
-install: $(TARGET)
+install: $(TARGET) $(DATA)
 	install -Dm755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET)
+	install -Dm644 $(SHARE)/worldmap.toa $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/worldmap.toa
+	install -Dm644 $(SHARE)/countries $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/countries
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/tundra-icelink/LICENSE
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(TARGET)
+	rm -rf $(DESTDIR)$(TUNDRA_ICELINK_SHARE)
 	rm -rf $(DESTDIR)$(PREFIX)/share/licenses/tundra-icelink

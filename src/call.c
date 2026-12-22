@@ -1,5 +1,6 @@
 #include "call.h"
 
+#include <errno.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
@@ -40,6 +41,8 @@ static int64_t call_ms(void) {
 static int call_read(struct call *c, int ms) {
 	struct pollfd p = {c->nd.fd, POLLIN, 0};
 	int r = poll(&p, 1, ms);
+	if (r < 0 && errno == EINTR)
+		return -1;
 	if (r == 0) {
 		fprintf(stderr, "icelink: tundra-networkd does not answer\n");
 		return -1;

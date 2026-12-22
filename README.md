@@ -24,6 +24,12 @@ icelink profile rename <profile> <text>
 icelink profile order <profile> <number>|up|down
 icelink base [interface]
 icelink base set <interface> [<key> <value>]...
+icelink tor
+icelink tor on [interface] [obfs4|snowflake|meek|file|none]
+icelink tor off|profile [interface]
+icelink tor circuits [text]
+icelink tor newnym
+icelink bridges [profile] [obfs4|webtunnel]
 icelink --version
 ```
 
@@ -51,6 +57,13 @@ subcommands draw nothing and work in any terminal and over ssh.
 | `profile fingerprint` | Takes the strongest networks around its interface as the fingerprint of a hidden network, saves it and prints it |
 | `base` | The base of each interface: `base <interface> <key> <value>...` |
 | `base set` | Replaces the base of the interface; it needs root, and asks for it through sudo |
+| `tor` | `tor <state> <progress> <interface> <bridge> <from> <guards>`, the guards as `<usable>/<listed>`, each `-` when it has none |
+| `tor on` | Puts the connection of the interface, or the only one there is, through Tor until it disconnects, with that bridge or the one of its profile |
+| `tor off` | Takes it out of Tor until it disconnects |
+| `tor profile` | Gives it back to what its profile says |
+| `tor circuits` | One line per circuit: `circuit <id> <state> <purpose> pq\|- <countries> <names> <path> <program marks> <target marks> <program> <target>`, the last two in `%XX`, the marks as tundra-libsafetext names them; with a text, those whose program or target has it |
+| `tor newnym` | Asks a new identity: the next connections take new circuits |
+| `bridges` | Asks torproject.org for bridges, obfs4 unless said, and saves them in the profile, or the active one: shows the captcha in frost and reads the answer from the input, again while it is wrong. Prints `bridges <profile> <count>`. Out of frost it says so and exits 1; Ctrl+C cancels |
 
 Values go as they are, not in `%XX`. A passphrase goes as `passphrase ?` and is
 asked on the terminal, or read as a line of the input; `passphrase -` removes it.
@@ -60,10 +73,11 @@ asked on the terminal, or read as a line of the input; `passphrase -` removes it
 | Where | Keys |
 |-------|------|
 | Menu | `1` Network, `2` Profiles, `3` Tor, `4` Icewall; also `h` `j` `k` `l` and Enter, and the click. Esc quits |
-| Network | `h` `l` along a branch, `j` `k` to the next one. `c` connects, `d` disconnects, `s` searches, `w` turns the airplane mode on or off for every radio, `p` goes to the profile of the network. Enter connects a found network or opens `+N more`. Tab passes between the interfaces and the virtual ones |
+| Network | `h` `l` along a branch, `j` `k` to the next one. `c` connects, `d` disconnects, `s` searches, `t` puts the connection through Tor or takes it out, `w` turns the airplane mode on or off for every radio, `p` goes to the profile of the network. Enter connects a found network or opens `+N more`. Tab passes between the interfaces and the virtual ones |
 | Password | Enter connects, Esc leaves the field, Ctrl+R held shows it |
 | Profiles | `j` `k` move, Enter edits, `n` makes one, `r` renames, `m` gives it a number, `J` `K` move it down and up, `x` twice deletes |
 | Editor | `j` `k` move, Enter changes the row, Ctrl+S saves, Esc with changes asks before dropping them. Over the fingerprint, Enter takes the networks around. In a list, `j` `k` and Enter; in a field, Enter sets it, Esc leaves it, Ctrl+R held shows a passphrase |
+| Tor | `j` `k` between circuits, `h` `l` along one from its entry to its exit. `/` finds the circuit of a program or target, `n` asks a new identity, `b` asks bridges to torproject.org through its captcha |
 | Every section | Esc goes back to the menu |
 | Anywhere | Ctrl+C quits |
 
@@ -82,6 +96,18 @@ missing ones, all as tundra-networkd lists them. Nothing is saved until
 Ctrl+S, which sends the whole profile; a refusal shows next to its row. A base
 is saved through `sudo -A`, with the credentials window of the session
 (`SUDO_ASKPASS`); without one, icelink says what to run in a terminal.
+
+In Network, a connection through Tor has a Tor node between its network and
+internet, with the progress while it starts. Tor draws the circuits on a map
+of the world, the chosen one whole and over the others, and lists them under
+it, each with its relays, their countries, and the program and target it
+carries; the card of the relay under the cursor goes beside the map. The
+bridges asked with `b` are saved in the active profile or the one chosen.
+
+The map is `/usr/share/tundra-icelink/worldmap.toa`, built from
+`data/worldmap.toas`, and `countries` beside it gives the point of each
+country in its pixels, one `<code> <x> <y>` per line. Without them, Tor shows
+only the list.
 
 A blinking `!` marks what a pending alert of tundra-networkd affects; the
 alert itself is seen and answered in tundra-flare.
@@ -109,6 +135,8 @@ group of the user, if there is one.
 
 Both build against `../tundra-libblueice` when it is there, already built,
 and against the installed library otherwise. `BLUEICE_DEV=<directory>` names
-another tree. The setgid copy loads it from a copy in `build/test/lib`: in
+another tree. The map is built with the `toa` of `../tundra-libtoa` and
+`../tundra-libconf` in the same way (`TOA_DEV`, `CONF_DEV`), or the installed
+one; the tests of the program read it from `build/share`. The setgid copy loads it from a copy in `build/test/lib`: in
 secure mode the loader ignores `LD_LIBRARY_PATH`, and a FUSE mount without
 `allow_other` refuses a process whose group is not the one that mounted it.
