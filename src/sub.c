@@ -6,6 +6,7 @@
 #include "call.h"
 #include "subnet.h"
 #include "subprof.h"
+#include "subrule.h"
 #include "subtor.h"
 
 void sub_status_format(const struct model *m, struct buf *out) {
@@ -61,7 +62,8 @@ const struct sub subs[] = {
     {"profile delete", "<profile>", 1, 1, 0, subprof_delete},
     {"profile fingerprint", "<profile>", 1, 1, 0, subprof_fingerprint},
     {"base", "[interface]", 0, 1, 0, subprof_base},
-    {"base set", "<interface> [<key> <value>]...", 1, 29, 1, subprof_base_set},
+    {"base set", "<interface> [<key> <value>]...", 1, 29, ROOT_ALWAYS,
+     subprof_base_set},
     {"tor", "", 0, 0, 0, subtor_status},
     {"tor on", "[interface] [obfs4|snowflake|meek|file|none]", 0, 2, 0,
      subtor_on},
@@ -70,6 +72,15 @@ const struct sub subs[] = {
     {"tor circuits", "[text]", 0, 1, 0, subtor_circuits},
     {"tor newnym", "", 0, 0, 0, subtor_newnym},
     {"bridges", "[profile] [obfs4|webtunnel]", 0, 2, 0, subtor_bridges},
+    {"rules", "", 0, 0, 0, subrule_rules},
+    {"rule add", "in|out allow|deny [<key> <value>]...", 2,
+     2 + 2 * SUBRULE_KEYS, ROOT_ASKED, subrule_add},
+    {"rule set", "<id> in|out allow|deny [<key> <value>]...", 3,
+     3 + 2 * SUBRULE_KEYS, ROOT_ASKED, subrule_set},
+    {"rule delete", "<id>", 1, 1, 0, subrule_delete},
+    {"rule order", "<id> <place>|up|down", 2, 2, 0, subrule_order},
+    {"onion", "close|open <service>", 2, 2, ROOT_ASKED, subrule_onion},
+    {"out", "allow|deny|file", 1, 1, ROOT_ASKED, subrule_out},
 };
 
 const int nsubs = (int)(sizeof(subs) / sizeof(subs[0]));

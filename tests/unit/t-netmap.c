@@ -1,5 +1,6 @@
 #include "ipout.c"
 #include "model.c"
+#include "modelrule.c"
 #include "modeltor.c"
 #include "netmap.c"
 #include "proto.c"

@@ -2,6 +2,7 @@
 #include "ipout.c"
 #include "keys.c"
 #include "model.c"
+#include "modelrule.c"
 #include "modeltor.c"
 #include "netmap.c"
 #include "network.c"
@@ -11,6 +12,7 @@
 #include "text.c"
 #include "torfind.c"
 #include "torui.c"
+#include "icewall.c"
 #include "width.c"
 
 #include "net-fixture.h"

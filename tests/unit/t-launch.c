@@ -2,6 +2,7 @@
 #include "ipout.c"
 #include "launch.c"
 #include "model.c"
+#include "modelrule.c"
 #include "modeltor.c"
 #include "netd.c"
 #include "netmap.c"
@@ -10,6 +11,7 @@
 #include "sub.c"
 #include "subnet.c"
 #include "subprof.c"
+#include "subrule.c"
 #include "subtor.c"
 #include "term.c"
 #include "test.h"
@@ -40,6 +42,11 @@ int main(void) {
 	char *status[] = {"status", NULL};
 	CHECK(!valid(LAUNCH_SUDO, status),
 	      "sudo for a subcommand that needs no root is refused");
+	char *rule[] = {"rule", "add", "in", "allow", "port", "22", NULL};
+	char *out[] = {"out", "allow", NULL}, *rules[] = {"rules", NULL};
+	CHECK(valid(LAUNCH_SUDO, rule) && valid(LAUNCH_SUDO, out) &&
+	          !valid(LAUNCH_SUDO, rules),
+	      "and for what networkd may ask root");
 	char *unknown[] = {"rm", "-rf", "/", NULL};
 	CHECK(!valid(LAUNCH_SUDO, unknown), "sudo for anything else is refused");
 	char *ctl[] = {"link", "show\n", NULL};

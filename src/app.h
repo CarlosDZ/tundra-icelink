@@ -10,6 +10,7 @@
 #include "profstate.h"
 #include "tormap.h"
 #include "torview.h"
+#include "wallstate.h"
 
 #define APP_ACTS 8
 #define APP_MSG 160
@@ -62,8 +63,9 @@ struct app {
 	struct netview net;
 	struct profview prof;
 	struct torview tor;
+	struct wallview wall;
 	char goto_profile[MODEL_NAME];
-	int sudo_busy, askpass;
+	int sudo_busy, sudo_for, askpass;
 	const struct tormap *map;
 };
 

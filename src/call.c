@@ -14,7 +14,7 @@ static void call_line(void *data, const char *line) {
 int call_open(struct call *c, const char *path) {
 	netd_init(&c->nd, path);
 	model_init(&c->m);
-	c->changed = 0;
+	c->changed = c->quiet_root = 0;
 	if (netd_connect(&c->nd, 0) < 0) {
 		fprintf(stderr, "icelink: tundra-networkd does not answer\n");
 		return -1;
@@ -60,7 +60,8 @@ int call_wait(struct call *c) {
 		if (call_read(c, CALL_WAIT_MS) < 0)
 			return -1;
 	if (c->m.error[0]) {
-		fprintf(stderr, "icelink: %s\n", c->m.error);
+		if (!c->quiet_root || strcmp(c->m.error, "root required"))
+			fprintf(stderr, "icelink: %s\n", c->m.error);
 		return -1;
 	}
 	return 0;

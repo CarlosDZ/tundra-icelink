@@ -1,4 +1,5 @@
 #include "model.c"
+#include "modelrule.c"
 #include "modeltor.c"
 #include "proto.c"
 #include "test.h"

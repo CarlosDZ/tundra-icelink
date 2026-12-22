@@ -30,6 +30,13 @@ icelink tor off|profile [interface]
 icelink tor circuits [text]
 icelink tor newnym
 icelink bridges [profile] [obfs4|webtunnel]
+icelink rules
+icelink rule add in|out allow|deny [<key> <value>]...
+icelink rule set <id> in|out allow|deny [<key> <value>]...
+icelink rule delete <id>
+icelink rule order <id> <place>|up|down
+icelink onion close|open <service>
+icelink out allow|deny|file
 icelink --version
 ```
 
@@ -64,6 +71,16 @@ subcommands draw nothing and work in any terminal and over ssh.
 | `tor circuits` | One line per circuit: `circuit <id> <state> <purpose> pq\|- <countries> <names> <path> <program marks> <target marks> <program> <target>`, the last two in `%XX`, the marks as tundra-libsafetext names them; with a text, those whose program or target has it |
 | `tor newnym` | Asks a new identity: the next connections take new circuits |
 | `bridges` | Asks torproject.org for bridges, obfs4 unless said, and saves them in the profile, or the active one: shows the captcha in frost and reads the answer from the input, again while it is wrong. Prints `bridges <profile> <count>`. Out of frost it says so and exits 1; Ctrl+C cancels |
+| `rules` | The policy of tundra-icewall in the order it applies, as `tundra-icewall list` prints it |
+| `rule add` | Adds a rule after the added ones of its direction, with the keys `interface`, `protocol`, `port`, `from`, `to` and `profile` (lists without spaces: `tcp,udp`, `22,8000-8100`). Prints its `added` line |
+| `rule set` | Replaces an added rule whole; prints as `rule add` |
+| `rule delete` | Deletes an added rule |
+| `rule order` | Gives an added rule that place among the added ones of its direction, or moves it one |
+| `onion` | Cuts or lets through what tor delivers to an onion service, named as `rules` lists it |
+| `out` | The default of the output; `file` goes back to the one of the files |
+
+What tundra-networkd only takes from root, an `allow` without a profile,
+opening the output and opening a service again, is asked again through sudo.
 
 Values go as they are, not in `%XX`. A passphrase goes as `passphrase ?` and is
 asked on the terminal, or read as a line of the input; `passphrase -` removes it.
@@ -78,6 +95,7 @@ asked on the terminal, or read as a line of the input; `passphrase -` removes it
 | Profiles | `j` `k` move, Enter edits, `n` makes one, `r` renames, `m` gives it a number, `J` `K` move it down and up, `x` twice deletes |
 | Editor | `j` `k` move, Enter changes the row, Ctrl+S saves, Esc with changes asks before dropping them. Over the fingerprint, Enter takes the networks around. In a list, `j` `k` and Enter; in a field, Enter sets it, Esc leaves it, Ctrl+R held shows a passphrase |
 | Tor | `j` `k` between circuits, `h` `l` along one from its entry to its exit. `/` finds the circuit of a program or target, `n` asks a new identity, `b` asks bridges to torproject.org through its captcha |
+| Icewall | `h` `l` between the columns, `j` `k` along one. Enter edits an added rule, `n` makes one in the direction of the column, `x` twice deletes it, `m` gives it a place, `J` `K` move it down and up. Space closes or opens an onion service, or the output |
 | Every section | Esc goes back to the menu |
 | Anywhere | Ctrl+C quits |
 
@@ -105,6 +123,15 @@ of the world, the chosen one whole and over the others, and lists them under
 it, each with its relays, their countries, and the program and target it
 carries; the card of the relay under the cursor goes beside the map. The
 bridges asked with `b` are saved in the active profile or the one chosen.
+
+Icewall has two columns, In and Out, each in the order it applies: the fixed
+rules of icewall dimmed, those of the files marked root, and the added ones,
+which change here. One tied to a profile that is not connected is dimmed. The
+onion services open the input; the default closes the output. In Tor mode a
+line above says that the rules of the files and the added ones do not apply.
+A new rule takes the profile of the connection, if there is one. Its editor
+is the one of the profiles; what needs root is saved through `sudo -A` as a
+base is.
 
 The map is `/usr/share/tundra-icelink/worldmap.toa`, built from
 `data/worldmap.toas`, and `countries` beside it gives the point of each

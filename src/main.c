@@ -65,10 +65,12 @@ int main(int argc, char **argv) {
 	case CLI_SUB:
 		if (confine(&l) < 0)
 			return 1;
-		if (subs[c.sub].root && getuid() != 0)
+		if (subs[c.sub].root == ROOT_ALWAYS && getuid() != 0)
 			rc = relaunch(&l, argc - 1, argv + 1);
 		else
 			rc = subs[c.sub].run(&env, c.args, c.nargs);
+		if (rc == SUB_ROOT)
+			rc = relaunch(&l, argc - 1, argv + 1);
 		launch_stop(&l);
 		return rc;
 	case CLI_TUI:

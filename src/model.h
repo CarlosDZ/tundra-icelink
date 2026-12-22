@@ -2,6 +2,7 @@
 #define ICELINK_MODEL_H
 
 #include "proto.h"
+#include "rulemodel.h"
 #include "tormodel.h"
 
 #define MODEL_IFACES 16
@@ -40,6 +41,13 @@ enum req {
 	REQ_MOAT,
 	REQ_CAPTCHA,
 	REQ_SOLVE,
+	REQ_RULES,
+	REQ_RULE_ADD,
+	REQ_RULE_SET,
+	REQ_RULE_DELETE,
+	REQ_RULE_ORDER,
+	REQ_OUT,
+	REQ_ONION,
 };
 
 enum {
@@ -64,6 +72,10 @@ enum {
 	MODEL_CAPTCHA = 1 << 18,
 	MODEL_TOR_STALE = 1 << 19,
 	MODEL_IDENTITY = 1 << 20,
+	MODEL_RULES = 1 << 21,
+	MODEL_RULES_STALE = 1 << 22,
+	MODEL_RULE_SAVED = 1 << 23,
+	MODEL_RULE_DONE = 1 << 24,
 };
 
 struct m_iface {
@@ -150,6 +162,7 @@ struct model {
 	enum req answered;
 	char error[MODEL_ERROR], created[MODEL_NAME], scanned[MODEL_NAME];
 	struct torstate t;
+	struct rulestate w;
 };
 
 void model_init(struct model *m);
@@ -169,6 +182,12 @@ int model_tor_line(struct model *m, enum req head, const char *line);
 int model_tor_event(struct model *m, const char *what, const char *rest);
 int model_tor_answer(struct model *m, enum req r, int ok);
 void model_tor_reset(struct model *m);
+int model_rule_line(struct model *m, enum req head, const char *line);
+int model_rule_answer(struct model *m, enum req r, int ok);
+void model_rule_reset(struct model *m);
+const struct m_rule *model_rule(const struct model *m, const char *id);
+int model_rule_req(enum req r);
+void model_rule_format(const struct m_rule *x, char *out, size_t size);
 const struct m_circ *model_circuit(const struct model *m, const char *id);
 
 #endif

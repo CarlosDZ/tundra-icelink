@@ -9,7 +9,7 @@
 struct call {
 	struct netd nd;
 	struct model m;
-	int changed;
+	int changed, quiet_root;
 };
 
 int call_open(struct call *c, const char *path);

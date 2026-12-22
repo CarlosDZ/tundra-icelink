@@ -13,6 +13,10 @@ struct run_env {
 	const char *share;
 };
 
+enum { ROOT_NO, ROOT_ALWAYS, ROOT_ASKED };
+
+enum { SUB_ROOT = 3 };
+
 struct sub {
 	const char *name, *args;
 	int min, max, root;

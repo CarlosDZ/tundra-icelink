@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "icewall.h"
 #include "network.h"
 #include "profiles.h"
 #include "torui.h"
@@ -57,6 +58,8 @@ static void open_section(struct app *a, int button, int64_t now,
 		profiles_open(a, now, out);
 	else if (a->sec == SEC_TOR)
 		torui_open(a, out);
+	else if (a->sec == SEC_ICEWALL)
+		icewall_open(a, out);
 }
 
 static void menu_key(struct app *a, const struct key *k, int64_t now,
@@ -95,6 +98,10 @@ void app_key(struct app *a, const struct key *k, int64_t now,
 		torui_key(a, k, out);
 		return;
 	}
+	if (a->sec == SEC_ICEWALL) {
+		icewall_key(a, k, out);
+		return;
+	}
 	if (k->type == KEY_RELEASE)
 		return;
 	if (a->sec == SEC_MENU) {
@@ -113,6 +120,8 @@ void app_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
 		network_click(a, kind, ref, now, out);
 	else if (a->sec == SEC_PROFILES)
 		profiles_click(a, kind, ref, now, out);
+	else if (a->sec == SEC_ICEWALL)
+		icewall_click(a, kind, ref, out);
 }
 
 void app_line(struct app *a, const char *line, int64_t now, struct acts *out) {
@@ -124,11 +133,15 @@ void app_line(struct app *a, const char *line, int64_t now, struct acts *out) {
 	network_changed(a, changed, now, out);
 	profiles_changed(a, changed, out);
 	torui_changed(a, changed, out);
+	icewall_changed(a, changed, out);
 }
 
 void app_sudo_done(struct app *a, int status, const char *text,
                    struct acts *out) {
-	profiles_sudo_done(a, status, text, out);
+	if (a->sudo_for == SEC_ICEWALL)
+		icewall_sudo_done(a, status, text, out);
+	else
+		profiles_sudo_done(a, status, text, out);
 }
 
 void app_ip(struct app *a, enum ip_query q, const char *text) {

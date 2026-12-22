@@ -1,0 +1,44 @@
+> SUBSCRIBE
+OK
+> STATUS
+iface enp8s0 state connected profile 100-casa address 10.79.0.100/24 trusted yes override - alert - ssid - bssid - radio - tor off
+OK
+> ALERTS
+OK
+> PROFILES
+profile 100-casa interface enp8s0 autoconnect yes trusted yes ssid - security - mac - tor -
+OK
+> RULES
+onion sshd port 22 target 127.0.0.1:22 closed no closable yes
+fixed in accept local
+root 400-sshd.rules:3 allow direction in interface - protocol tcp port 22 from 192.168.1.0/24 to - profile - active yes
+added 7 allow direction in interface - protocol tcp port 8080 from - to - profile 500-casa active no
+fixed in drop rest
+fixed out accept local
+added 8 deny direction out interface - protocol - port - from - to 10.0.0.5 profile - active yes
+default out deny origin added
+OK
+> RULE-ADD allow direction in protocol tcp port 22 profile 100-casa
+added 10 allow direction in interface - protocol tcp port 22 from - to - profile 100-casa active yes
+OK
+event icewall
+> RULE-ADD allow direction in protocol tcp port 22
+ERROR root required
+> RULE-ADD deny direction in port x
+ERROR key port invalid port: x
+> RULE-SET 7 deny direction in protocol tcp port 8080 profile 500-casa
+added 7 deny direction in interface - protocol tcp port 8080 from - to - profile 500-casa active no
+OK
+> RULE-DELETE 8
+OK
+> RULE-ORDER 7 up
+OK
+> OUT deny
+OK
+> OUT allow
+ERROR root required
+> ONION close sshd
+OK
+event icewall
+> ONION open sshd
+ERROR root required

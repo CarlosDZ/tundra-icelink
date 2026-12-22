@@ -318,6 +318,7 @@ static int model_answer(struct model *m, const char *line) {
 		changed |= MODEL_KEYS_CHANGED;
 	}
 	changed |= model_tor_answer(m, r, ok);
+	changed |= model_rule_answer(m, r, ok);
 	if (r == REQ_BASE && ok) {
 		memcpy(m->bases, m->stage_base,
 		       (size_t)m->nstage_bases * sizeof(*m->bases));
@@ -358,6 +359,8 @@ int model_line(struct model *m, const char *line) {
 			return MODEL_STATUS_STALE;
 		if (!strcmp(word, "state"))
 			return model_state(m, line);
+		if (!strcmp(word, "icewall"))
+			return MODEL_RULES_STALE;
 		if (!strcmp(word, "profiles"))
 			return MODEL_PROFILES_STALE;
 		if (!strcmp(word, "renamed"))
@@ -391,6 +394,10 @@ int model_line(struct model *m, const char *line) {
 	}
 	if (proto_is(line, "OK") || proto_is(line, "ERROR"))
 		return model_answer(m, line);
+	if (proto_is(line, "onion") || proto_is(line, "fixed") ||
+	    proto_is(line, "root") || proto_is(line, "added") ||
+	    proto_is(line, "default"))
+		return model_rule_line(m, model_head(m), line);
 	return model_tor_line(m, model_head(m), line);
 }
 
@@ -401,6 +408,7 @@ void model_offline(struct model *m) {
 	m->nstage_keys = m->nstage_bases = m->has_stage_detail = 0;
 	m->nal = 0;
 	model_tor_reset(m);
+	model_rule_reset(m);
 }
 
 int model_alerted(const struct model *m, const char *iface,

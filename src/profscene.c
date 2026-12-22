@@ -35,7 +35,7 @@ void profscene_value(const struct app *a, const char *key, const char *value,
 	}
 }
 
-static int ps_offset(int cur, int count, int avail) {
+int profscene_offset(int cur, int count, int avail) {
 	if (count <= avail || cur < 0)
 		return 0;
 	int y = cur - avail / 2;
@@ -46,12 +46,12 @@ static int ps_offset(int cur, int count, int avail) {
 	return y;
 }
 
-static void ps_cursor(struct scene *sc, int y, int x, int w) {
+void profscene_cursor(struct scene *sc, int y, int x, int w) {
 	struct layer *l = scene_layer(sc, LAYER_PROF_CUR, 0, x, y);
 	scene_rect(sc, l, 50, 10, w * 100, 80, 30, "surface", "focus", 2);
 }
 
-static void ps_box(struct scene *sc, struct box b) {
+void profscene_box(struct scene *sc, struct box b) {
 	char blank[256];
 	int n = b.w < (int)sizeof(blank) - 1 ? b.w : (int)sizeof(blank) - 1;
 	memset(blank, ' ', (size_t)n);
@@ -64,7 +64,7 @@ static void ps_box(struct scene *sc, struct box b) {
 	scene_zone_add(sc, b, ZONE_NONE, 0);
 }
 
-static struct box ps_place(const struct scene *sc, int x, int y, int w, int h,
+struct box profscene_place(const struct scene *sc, int x, int y, int w, int h,
                            int top, int bottom) {
 	if (x + w > sc->w - 1)
 		x = sc->w - 1 - w;
@@ -73,7 +73,7 @@ static struct box ps_place(const struct scene *sc, int x, int y, int w, int h,
 	return (struct box){x < 1 ? 1 : x, y < top ? top : y, w, h};
 }
 
-static void ps_list_box(struct scene *sc, char (*opts)[MODEL_VALUE], int n,
+void profscene_list_box(struct scene *sc, char (*opts)[MODEL_VALUE], int n,
                         int choice, int x, int y, int top, int bottom) {
 	int w = 0;
 	char shown[MODEL_VALUE];
@@ -83,10 +83,10 @@ static void ps_list_box(struct scene *sc, char (*opts)[MODEL_VALUE], int n,
 		if (lw > w)
 			w = lw;
 	}
-	struct box b = ps_place(sc, x, y - 1, w + 6, n + 2, top, bottom);
+	struct box b = profscene_place(sc, x, y - 1, w + 6, n + 2, top, bottom);
 	if (b.h > bottom - top)
 		return;
-	ps_box(sc, b);
+	profscene_box(sc, b);
 	for (int i = 0; i < n; i++) {
 		netmap_name(opts[i], shown, sizeof(shown));
 		scene_put(sc, b.x + 2, b.y + 1 + i, i == choice ? ">" : " ", A_BOLD,
@@ -129,7 +129,8 @@ static void ps_list(struct scene *sc, const struct app *a, int top,
 	if (!n)
 		scene_put(sc, 3, top, "no profiles", A_DIM, FG_DEFAULT);
 	int gap = a->m.nprof && a->m.nbase;
-	int off = ps_offset(cur + (cur >= a->m.nprof ? gap : 0), n + gap, avail);
+	int off =
+	    profscene_offset(cur + (cur >= a->m.nprof ? gap : 0), n + gap, avail);
 	int cy = -1;
 	for (int i = 0; i < n; i++) {
 		int y = top + i + (i >= a->m.nprof ? gap : 0) - off;
@@ -172,7 +173,7 @@ static void ps_list(struct scene *sc, const struct app *a, int top,
 		scene_put(sc, xm, y, p->mac, 0, FG_DEFAULT);
 	}
 	if (cy >= 0)
-		ps_cursor(sc, cy, 0, sc->w - 2);
+		profscene_cursor(sc, cy, 0, sc->w - 2);
 	if (v->field == PF_NEW) {
 		char opts[MODEL_IFACES][MODEL_VALUE];
 		int no = 0;
@@ -180,12 +181,13 @@ static void ps_list(struct scene *sc, const struct app *a, int top,
 			if (strcmp(a->m.ifs[i].name, "lo"))
 				snprintf(opts[no++], MODEL_VALUE, "%s", a->m.ifs[i].name);
 		scene_put(sc, 1, sc->h - 2, "a new profile on", 0, FG_DEFAULT);
-		ps_list_box(sc, opts, no, v->choice, 18, sc->h - 3 - no, top, bottom);
+		profscene_list_box(sc, opts, no, v->choice, 18, sc->h - 3 - no, top,
+		                   bottom);
 	} else if (v->field != PF_NONE && cy >= 0) {
 		const char *what = v->field == PF_RENAME ? "name " : "number ";
-		struct box b = ps_place(sc, ps_col(3, namew) - 1, cy - 1,
-		                        4 + 7 + PROF_TEXT / 2, 3, top, bottom);
-		ps_box(sc, b);
+		struct box b = profscene_place(sc, ps_col(3, namew) - 1, cy - 1,
+		                               4 + 7 + PROF_TEXT / 2, 3, top, bottom);
+		profscene_box(sc, b);
 		int x = scene_put(sc, b.x + 2, b.y + 1, what, A_DIM, FG_DEFAULT);
 		scene_put(sc, x, b.y + 1, v->text, 0, FG_DEFAULT);
 	}
@@ -232,7 +234,8 @@ static void ps_editor(struct scene *sc, const struct app *a, int top,
 	struct erow rows[MODEL_KEYS + 1];
 	int n = profiles_erows(a, rows, MODEL_KEYS + 1);
 	int cur = n ? (d->row < n ? d->row : n - 1) : -1;
-	int off = ps_offset(cur, n, bottom - top), keyw = 12, cy = -1, valw = 0;
+	int off = profscene_offset(cur, n, bottom - top), keyw = 12, cy = -1,
+	    valw = 0;
 	ps_title(sc, a);
 	for (int i = 0; i < n; i++)
 		if (rows[i].kind == ER_KEY && scene_width(rows[i].key) > keyw)
@@ -272,14 +275,15 @@ static void ps_editor(struct scene *sc, const struct app *a, int top,
 	if (d->err[0] && (!d->err_key[0] || !strcmp(d->err_key, "-")))
 		scene_put(sc, 3, bottom - 1, d->err, 0, FG_RED);
 	if (cy >= 0)
-		ps_cursor(sc, cy, 0, sc->w - 2);
+		profscene_cursor(sc, cy, 0, sc->w - 2);
 	if (cur < 0 || cy < 0)
 		return;
 	const struct erow *r = &rows[cur];
 	if (d->mode == EM_CHOOSE || d->mode == EM_ADD) {
 		char opts[PROF_OPTIONS][MODEL_VALUE];
 		int no = profiles_options(a, r, opts, PROF_OPTIONS);
-		ps_list_box(sc, opts, no, d->choice, xv + valw + 2, cy, top, bottom);
+		profscene_list_box(sc, opts, no, d->choice, xv + valw + 2, cy, top,
+		                   bottom);
 	} else if (d->mode == EM_TEXT) {
 		char text[MODEL_VALUE * 3];
 		size_t k = 0;
@@ -293,8 +297,9 @@ static void ps_editor(struct scene *sc, const struct app *a, int top,
 			}
 		}
 		text[k] = '\0';
-		struct box b = ps_place(sc, xv - 2, cy - 1, sc->w - xv, 3, top, bottom);
-		ps_box(sc, b);
+		struct box b =
+		    profscene_place(sc, xv - 2, cy - 1, sc->w - xv, 3, top, bottom);
+		profscene_box(sc, b);
 		const char *shown = text;
 		int room = b.w - 4, len = scene_width(text);
 		while (len > room && *shown) {

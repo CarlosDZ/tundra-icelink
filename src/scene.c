@@ -7,6 +7,7 @@
 #include "profscene.h"
 #include "text.h"
 #include "torscene.h"
+#include "wallscene.h"
 #include "width.h"
 
 static const char *const button_name[BUTTONS] = {"Network", "Profiles", "Tor",
@@ -248,7 +249,7 @@ int scene_build(struct scene *sc, const struct app *a, int64_t now) {
 	} else if (a->sec == SEC_TOR) {
 		torscene_build(sc, a);
 	} else {
-		scene_put(sc, 1, sc->h - 1, "Esc menu", A_DIM, FG_DEFAULT);
+		wallscene_build(sc, a);
 	}
 	return sc->oom ? -1 : 0;
 }

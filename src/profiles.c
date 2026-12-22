@@ -302,6 +302,7 @@ static void pf_save_base(struct app *a, struct acts *out) {
 	}
 	explicit_bzero(line, sizeof(line));
 	a->sudo_busy = 1;
+	a->sudo_for = SEC_PROFILES;
 	pf_msg(a, 0, "asking for root to save the base");
 }
 
