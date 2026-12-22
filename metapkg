@@ -1,6 +1,6 @@
 name=tundra-icelink
 author=CarlosDZ
-version=0.1_0
+version=0.1_1
 v_date=2026-12-22
 license=GPL-3.0-or-later
 depends=tundra-libblueice>=0.1_0 libseccomp tundra-networkd>=0.8_0 tundra-icewall>=0.3_0 tundra-ip>=1.9_0 tundra-sudo>=1.0_0

@@ -1,10 +1,10 @@
 # Template file for 'tundra-icelink'
 pkgname=tundra-icelink
 version=0.1
-revision=0
+revision=1
 depends="tundra-libblueice>=0.1_0 libseccomp tundra-networkd>=0.8_0 tundra-icewall>=0.3_0 tundra-ip>=1.9_0 tundra-sudo>=1.0_0"
 build_style=gnu-makefile
-hostmakedepends="pkg-config tundra-libtoa>=0.2_0"
+hostmakedepends="pkg-config tundra-libtoa"
 makedepends="tundra-libblueice-devel libseccomp-devel"
 make_check_target=check-unit
 short_desc="Network tool of Tundra OS"
