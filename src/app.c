@@ -76,18 +76,58 @@ static void menu_key(struct app *a, const struct key *k, int64_t now,
 		open_section(a, (int)(c - '1'), now, out);
 	else if (c == KEY_ENTER)
 		open_section(a, a->sel, now, out);
-	else if (c == KEY_ESC)
-		act(out, ACT_QUIT, REQ_OTHER, NULL);
 	else if (c == 'h' || c == KEY_LEFT || c == 'l' || c == KEY_RIGHT)
 		a->sel = row * 2 + (c == 'l' || c == KEY_RIGHT);
 	else if (c == 'k' || c == KEY_UP || c == 'j' || c == KEY_DOWN)
 		a->sel = (c == 'j' || c == KEY_DOWN) * 2 + col;
 }
 
+static int app_typing(const struct app *a) {
+	switch (a->sec) {
+	case SEC_NETWORK:
+		return a->net.field.on;
+	case SEC_PROFILES:
+		return a->prof.field != PF_NONE ||
+		       (a->prof.d.on && a->prof.d.mode == EM_TEXT);
+	case SEC_TOR:
+		return a->tor.searching || a->tor.step == TV_ANSWER;
+	case SEC_ICEWALL:
+		return a->wall.order || (a->wall.d.on && a->wall.d.mode == WM_TEXT);
+	default:
+		return 0;
+	}
+}
+
+#define APP_UNSAVED "unsaved changes: q again quits, Ctrl+S saves them"
+
+static int app_unsaved(struct app *a) {
+	if (a->sec == SEC_PROFILES && a->prof.d.on && !a->prof.d.warned &&
+	    profiles_dirty(&a->prof.d)) {
+		a->prof.d.warned = 1;
+		snprintf(a->prof.msg, sizeof(a->prof.msg), APP_UNSAVED);
+		a->prof.msg_err = 1;
+		return 1;
+	}
+	if (a->sec == SEC_ICEWALL && a->wall.d.on && !a->wall.d.warned &&
+	    icewall_dirty(&a->wall.d)) {
+		a->wall.d.warned = 1;
+		snprintf(a->wall.msg, sizeof(a->wall.msg), APP_UNSAVED);
+		a->wall.msg_err = 1;
+		return 1;
+	}
+	return 0;
+}
+
 void app_key(struct app *a, const struct key *k, int64_t now,
              struct acts *out) {
 	if (k->code == 'c' && k->mods == MOD_CTRL && k->type != KEY_RELEASE) {
 		act(out, ACT_QUIT, REQ_OTHER, NULL);
+		return;
+	}
+	if (k->code == 'q' && !k->mods && k->type != KEY_RELEASE &&
+	    !app_typing(a)) {
+		if (!app_unsaved(a))
+			act(out, ACT_QUIT, REQ_OTHER, NULL);
 		return;
 	}
 	if (a->sec == SEC_NETWORK) {

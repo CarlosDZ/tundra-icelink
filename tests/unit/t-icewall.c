@@ -92,6 +92,13 @@ static int sent(const char *want) {
 	return 0;
 }
 
+static int quits(void) {
+	for (int i = 0; i < out.n; i++)
+		if (out.a[i].kind == ACT_QUIT)
+			return 1;
+	return 0;
+}
+
 static const struct act *sudo(void) {
 	for (int i = 0; i < out.n; i++)
 		if (out.a[i].kind == ACT_SUDO)
@@ -201,7 +208,11 @@ int main(void) {
 	CHECK(!strcmp(a.wall.d.kv[WK_VERDICT], "allow"), "Enter goes round");
 	keys("\r");
 	keys("jjj\r");
-	keys("\x7f\x7f\x7f\x7f"
+	keys("q");
+	CHECK(!quits() && a.wall.d.mode == WM_TEXT &&
+	          a.wall.d.text[strlen(a.wall.d.text) - 1] == 'q',
+	      "in a field, q is a letter");
+	keys("\x7f\x7f\x7f\x7f\x7f"
 	     "443,8443\r");
 	CHECK(!strcmp(a.wall.d.kv[WK_PORT], "443,8443"), "the port, written");
 	keys("\x13");
@@ -234,6 +245,14 @@ int main(void) {
 	      "Esc with changes warns");
 	keys("\x1b");
 	CHECK(!a.wall.d.on, "a second Esc drops it");
+	keys("n");
+	keys("q");
+	CHECK(a.wall.d.on && !quits() && strstr(a.wall.msg, "q again"),
+	      "q with changes warns");
+	keys("q");
+	CHECK(quits(), "and a second q quits");
+	keys("\x1b");
+	CHECK(!a.wall.d.on, "Esc after the warning drops it");
 
 	keys("hn");
 	keys("jjjjjj");

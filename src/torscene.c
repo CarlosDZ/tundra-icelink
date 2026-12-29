@@ -485,7 +485,7 @@ static const char *tsc_footer(const struct app *a) {
 	if (v->searching)
 		return "Enter keep" MID "Esc go back";
 	return "j k circuit" MID "h l relay" MID "/ search" MID "n new identity" MID
-	       "b bridges" MID "Esc menu";
+	       "b bridges" MID "Esc menu" MID "q quit";
 }
 
 static int tsc_status_fg(const struct m_tor *t) {

@@ -683,6 +683,6 @@ void netscene_build(struct scene *sc, const struct app *a, int64_t now) {
 	    a->net.field.on
 	        ? "Enter connect \xc2\xb7 hold Ctrl+R show \xc2\xb7 Esc cancel"
 	        : "hjkl move \xc2\xb7 Tab tab \xc2\xb7 s search \xc2\xb7 "
-	          "Esc menu",
+	          "Esc menu \xc2\xb7 q quit",
 	    A_DIM, FG_DEFAULT);
 }

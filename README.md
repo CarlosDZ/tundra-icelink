@@ -90,7 +90,7 @@ asked on the terminal, or read as a line of the input; `passphrase -` removes it
 
 | Where | Keys |
 |-------|------|
-| Menu | `1` Network, `2` Profiles, `3` Tor, `4` Icewall; also `h` `j` `k` `l` and Enter, and the click. Esc quits |
+| Menu | `1` Network, `2` Profiles, `3` Tor, `4` Icewall; also `h` `j` `k` `l` and Enter, and the click |
 | Network | `h` `l` along a branch, `j` `k` to the next one. `c` connects, `d` disconnects, `s` searches, `t` puts the connection through Tor or takes it out, `w` turns the airplane mode on or off for every radio, `p` goes to the profile of the network. Enter connects a found network or opens `+N more`. Tab passes between the interfaces and the virtual ones |
 | Password | Enter connects, Esc leaves the field, Ctrl+R held shows it |
 | Profiles | `j` `k` move, Enter edits, `n` makes one, `r` renames, `m` gives it a number, `J` `K` move it down and up, `x` twice deletes |
@@ -98,7 +98,7 @@ asked on the terminal, or read as a line of the input; `passphrase -` removes it
 | Tor | `j` `k` between circuits, `h` `l` along one from its entry to its exit. `/` finds the circuit of a program or target, `n` asks a new identity, `b` asks bridges to torproject.org through its captcha |
 | Icewall | `h` `l` between the columns, `j` `k` along one. Enter edits an added rule, `n` makes one in the direction of the column, `x` twice deletes it, `m` gives it a place, `J` `K` move it down and up. Space closes or opens an onion service, or the output |
 | Every section | Esc goes back to the menu |
-| Anywhere | Ctrl+C quits |
+| Anywhere | `q` quits, except in a field; with unsaved changes it asks first. Ctrl+C quits always |
 
 Network is a map of the ways to internet: one branch per interface, with its
 network and internet, and the networks found hanging from its wifi

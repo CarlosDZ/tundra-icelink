@@ -973,7 +973,7 @@ static const char *ps_footer(const struct app *a) {
 	if (v->field != PF_NONE)
 		return "Enter apply" MID "Esc cancel";
 	return "Enter edit" MID "n new" MID "r rename" MID "m number" MID
-	       "J K down up" MID "x delete" MID "Esc menu";
+	       "J K down up" MID "x delete" MID "Esc menu" MID "q quit";
 }
 
 void profscene_build(struct scene *sc, const struct app *a) {

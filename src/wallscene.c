@@ -659,7 +659,8 @@ static const char *ws_footer(const struct app *a, char *buf, size_t size) {
 	else if (x && x->kind == RK_DEFAULT)
 		keys = strcmp(x->verdict, "allow") ? "Space allow" MID "n new"
 		                                   : "Space deny" MID "n new";
-	snprintf(buf, size, "%s" MID "h l column" MID "Esc menu", keys);
+	snprintf(buf, size, "%s" MID "h l column" MID "Esc menu" MID "q quit",
+	         keys);
 	return buf;
 }
 

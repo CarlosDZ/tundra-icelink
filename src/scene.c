@@ -519,7 +519,7 @@ int scene_build(struct scene *sc, const struct app *a, int64_t now) {
 	if (a->sec == SEC_MENU) {
 		scene_menu(sc, a, now);
 		scene_put(sc, 1, sc->h - 1,
-		          "1-4 open \xc2\xb7 hjkl Enter \xc2\xb7 Esc quit", A_DIM,
+		          "1-4 open \xc2\xb7 hjkl Enter \xc2\xb7 q quit", A_DIM,
 		          FG_DEFAULT);
 	} else if (a->sec == SEC_NETWORK) {
 		netscene_build(sc, a, now);
