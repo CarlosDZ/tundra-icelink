@@ -70,7 +70,7 @@ check "$?:$(cat "$dir/sudo")" "1:onion open sshd" \
 	"without root, onion open fails as sudo does"
 
 screen=$(tui wait 'keys 4' wait show)
-check "$(printf '%s\n' "$screen" | grep -c 'onion sshd 22')" 1 \
+check "$(printf '%s\n' "$screen" | grep -c 'onion  *sshd  22  →  127.0.0.1:22')" 1 \
 	"the section lists the services in the input"
 tui wait 'keys 4' wait 'keys %20' wait >/dev/null
 check "$(sent 'ONION close sshd')" 2 "Space closes one"

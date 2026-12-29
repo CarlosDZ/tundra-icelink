@@ -108,6 +108,32 @@ int icewall_options(const struct app *a, int key, char (*opts)[MODEL_VALUE],
 	return n;
 }
 
+static int iw_raw(const struct rdraft *d, int key, char *raw, size_t size) {
+	const char *v = d->kv[key];
+	int len = strcmp(v, "-") ? proto_decode(v, raw, size) : 0;
+	if (len < 0)
+		len = 0;
+	raw[len] = '\0';
+	return len;
+}
+
+int icewall_choice(const struct rdraft *d, int key,
+                   char (*opts)[MODEL_VALUE], int n) {
+	char raw[RULE_TEXT];
+	const char *want = iw_raw(d, key, raw, sizeof(raw)) ? raw : WALL_ANY;
+	for (int i = 0; i < n; i++)
+		if (!strcmp(opts[i], want))
+			return i;
+	return -1;
+}
+
+int icewall_port_ok(const struct rdraft *d) {
+	char raw[RULE_TEXT];
+	iw_raw(d, WK_PROTOCOL, raw, sizeof(raw));
+	return !strcmp(raw, "tcp") || !strcmp(raw, "udp") ||
+	       !strcmp(raw, "tcp,udp");
+}
+
 int icewall_dirty(const struct rdraft *d) {
 	if (d->is_new)
 		return 1;
@@ -442,24 +468,45 @@ static int iw_text_key(const struct key *k, char *text, int *len, int max) {
 
 static void iw_begin(struct app *a, int key) {
 	struct rdraft *d = &a->wall.d;
-	char opts[WALL_OPTIONS][MODEL_VALUE], raw[RULE_TEXT];
-	const char *v = d->kv[key];
-	int len = strcmp(v, "-") ? proto_decode(v, raw, sizeof(raw)) : 0;
-	if (len < 0)
-		len = 0;
-	raw[len] = '\0';
-	if (icewall_typed(key)) {
-		d->mode = WM_TEXT;
-		snprintf(d->text, sizeof(d->text), "%s", raw);
-		d->len = (int)strlen(d->text);
-		return;
-	}
+	char raw[RULE_TEXT];
+	iw_raw(d, key, raw, sizeof(raw));
+	d->mode = WM_TEXT;
+	snprintf(d->text, sizeof(d->text), "%s", raw);
+	d->len = (int)strlen(d->text);
+}
+
+static void iw_pick(struct rdraft *d, int key, const char *opt) {
+	if (key == WK_VERDICT)
+		snprintf(d->kv[key], RULE_TEXT, "%s",
+		         strcmp(opt, "deny") ? "allow" : "deny");
+	else
+		iw_set(d->kv[key], opt);
+}
+
+static void iw_step(struct app *a, int key, int delta, int wrap) {
+	struct rdraft *d = &a->wall.d;
+	char opts[WALL_OPTIONS][MODEL_VALUE];
 	int n = icewall_options(a, key, opts, WALL_OPTIONS);
-	d->mode = WM_CHOOSE;
-	d->choice = 0;
-	for (int i = 0; i < n; i++)
-		if (!strcmp(opts[i], len ? raw : WALL_ANY))
-			d->choice = i;
+	if (!n)
+		return;
+	int c = icewall_choice(d, key, opts, n);
+	if (c < 0)
+		c = delta > 0 ? -1 : n;
+	c += delta;
+	if (wrap)
+		c = (c % n + n) % n;
+	iw_clamp(&c, n);
+	iw_pick(d, key, opts[c]);
+}
+
+static int iw_side(const struct key *k) {
+	if (k->mods)
+		return 0;
+	if (k->code == 'h' || k->code == KEY_LEFT)
+		return -1;
+	if (k->code == 'l' || k->code == KEY_RIGHT)
+		return 1;
+	return 0;
 }
 
 static void iw_editor_key(struct app *a, const struct key *k,
@@ -468,38 +515,20 @@ static void iw_editor_key(struct app *a, const struct key *k,
 	if (k->type == KEY_RELEASE)
 		return;
 	iw_clamp(&d->row, WALL_KEYS);
+	int save = k->code == 's' && k->mods == MOD_CTRL;
 	if (d->mode == WM_TEXT) {
 		if (k->code == KEY_ESC) {
 			d->mode = WM_NONE;
-		} else if (k->code == KEY_ENTER) {
+		} else if (k->code == KEY_ENTER || save) {
 			iw_set(d->kv[d->row], d->text);
 			d->mode = WM_NONE;
 		} else {
 			iw_text_key(k, d->text, &d->len, WALL_TEXT - 1);
 		}
-		return;
+		if (!save)
+			return;
 	}
-	if (d->mode == WM_CHOOSE) {
-		char opts[WALL_OPTIONS][MODEL_VALUE];
-		int n = icewall_options(a, d->row, opts, WALL_OPTIONS);
-		int mv = iw_moves(k);
-		if (mv == 1 || mv == -1) {
-			d->choice += mv;
-			iw_clamp(&d->choice, n);
-		} else if (k->code == KEY_ESC) {
-			d->mode = WM_NONE;
-		} else if (k->code == KEY_ENTER && n) {
-			iw_clamp(&d->choice, n);
-			if (d->row == WK_VERDICT)
-				snprintf(d->kv[d->row], RULE_TEXT, "%s",
-				         strcmp(opts[d->choice], "deny") ? "allow" : "deny");
-			else
-				iw_set(d->kv[d->row], opts[d->choice]);
-			d->mode = WM_NONE;
-		}
-		return;
-	}
-	if (k->code == 's' && k->mods == MOD_CTRL) {
+	if (save) {
 		d->warned = 0;
 		if (a->sudo_busy)
 			iw_msg(a, 0, "still asking for root");
@@ -522,12 +551,20 @@ static void iw_editor_key(struct app *a, const struct key *k,
 		return;
 	}
 	d->warned = 0;
-	int mv = iw_moves(k);
+	int mv = iw_moves(k), typed = icewall_typed(d->row), side = iw_side(k);
 	if (mv == 1 || mv == -1) {
 		d->row += mv;
 		iw_clamp(&d->row, WALL_KEYS);
+	} else if (side && !typed) {
+		iw_step(a, d->row, side, 0);
 	} else if (k->code == KEY_ENTER && !k->mods) {
-		iw_begin(a, d->row);
+		if (typed)
+			iw_begin(a, d->row);
+		else
+			iw_step(a, d->row, 1, 1);
+	} else if (typed && !k->mods &&
+	           (k->code == KEY_DELETE || k->code == KEY_BACKSPACE)) {
+		snprintf(d->kv[d->row], RULE_TEXT, "-");
 	}
 }
 
@@ -634,12 +671,26 @@ void icewall_click(struct app *a, enum zone_kind kind, int ref,
 	if (v->order)
 		return;
 	if (v->d.on) {
-		if (kind != ZONE_NODE || v->d.mode != WM_NONE || ref < 0 ||
-		    ref >= WALL_KEYS)
+		struct rdraft *d = &v->d;
+		if (ref < 0 || (kind != ZONE_NODE && kind != ZONE_OPTION))
 			return;
-		if (v->d.row == ref)
-			icewall_key(a, &enter, out);
-		v->d.row = ref;
+		if (d->mode == WM_TEXT) {
+			iw_set(d->kv[d->row], d->text);
+			d->mode = WM_NONE;
+		}
+		int k = kind == ZONE_OPTION ? ref / WALL_OPTIONS : ref;
+		if (k >= WALL_KEYS)
+			return;
+		d->row = k;
+		d->warned = 0;
+		if (kind == ZONE_OPTION && !icewall_typed(k)) {
+			char opts[WALL_OPTIONS][MODEL_VALUE];
+			int n = icewall_options(a, k, opts, WALL_OPTIONS);
+			if (ref % WALL_OPTIONS < n)
+				iw_pick(d, k, opts[ref % WALL_OPTIONS]);
+		} else if (kind == ZONE_NODE && icewall_typed(k)) {
+			iw_begin(a, k);
+		}
 		return;
 	}
 	if (kind == ZONE_TAB && (ref == WALL_IN || ref == WALL_OUT)) {

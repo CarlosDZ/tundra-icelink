@@ -39,15 +39,16 @@ int main(void) {
 	CHECK(e && c && w && e->row == c->row && c->row == w->row,
 	      "the cable branch is one row: interface, network, internet");
 	CHECK(e && !strcmp(e->info, "cable"), "the interface says cable");
-	CHECK(c && !strcmp(c->label, "100-casa") && c->alert,
-	      "a cable network is its profile, with the alert");
+	CHECK(c && !strcmp(c->num, "100") && !strcmp(c->label, "casa") && c->alert,
+	      "a cable network is its profile, number apart, with the alert");
 	const struct node *wi = at("i:wlp3s0"), *wn = at("n:wlp3s0"),
 	                  *ww = at("w:wlp3s0");
 	CHECK(wi && wn && ww && wn->x == c->x && ww->x == w->x,
 	      "the columns line up between branches");
 	CHECK(wn && !strcmp(wn->label, "cafe") && !wn->alert,
 	      "the wifi network is its name");
-	CHECK(wn && !strcmp(wn->info, netmap_bars(-48)), "with its bars");
+	CHECK(wn && wn->bars == netmap_level(-48) && !wn->info[0],
+	      "with its bars");
 
 	int idx[MODEL_NETS];
 	int nf = netmap_found(&m, 1, idx, MODEL_NETS);
@@ -102,10 +103,8 @@ int main(void) {
 	char out[64];
 	netmap_name("a%0Ab%5Cc", out, sizeof(out));
 	CHECK(!strcmp(out, "a\\x0Ab\\\\c"), "a control byte is shown escaped");
-	CHECK(!strcmp(netmap_bars(-90), "\xe2\x96\x82"), "one bar when weak");
-	CHECK(!strcmp(netmap_bars(-40),
-	              "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86\xe2\x96\x88"),
-	      "four when strong");
+	CHECK(netmap_level(-90) == 1, "one bar when weak");
+	CHECK(netmap_level(-40) == 4, "four when strong");
 
 	model_init(&m);
 	build(0);

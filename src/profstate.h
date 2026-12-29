@@ -11,7 +11,7 @@
 
 enum prof_field { PF_NONE, PF_RENAME, PF_ORDER, PF_NEW };
 
-enum edit_mode { EM_NONE, EM_TEXT, EM_CHOOSE, EM_ADD };
+enum edit_mode { EM_NONE, EM_TEXT };
 
 struct draft {
 	int on, is_new, is_base, warned, loaded, broken;

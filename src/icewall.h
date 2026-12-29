@@ -26,6 +26,9 @@ int icewall_tor(const struct model *m);
 int icewall_typed(int key);
 int icewall_options(const struct app *a, int key, char (*opts)[MODEL_VALUE],
                     int max);
+int icewall_choice(const struct rdraft *d, int key,
+                   char (*opts)[MODEL_VALUE], int n);
+int icewall_port_ok(const struct rdraft *d);
 int icewall_dirty(const struct rdraft *d);
 void icewall_open(struct app *a, struct acts *out);
 void icewall_key(struct app *a, const struct key *k, struct acts *out);

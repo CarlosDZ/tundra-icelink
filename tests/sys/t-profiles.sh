@@ -82,25 +82,25 @@ check "$?:$(cat "$dir/sudo")" "0:base set wlp3s0 mac stable" \
 
 : >"$dir/log"
 screen=$(tui wait 'keys 2' wait show)
-check "$(printf '%s\n' "$screen" | grep -c '^ ● 100-casa ')" 1 \
-	"the TUI lists them, the active one with its dot"
-check "$(printf '%s\n' "$screen" | grep -c '^   interfaces root  wlp3s0')" 1 \
+check "$(printf '%s\n' "$screen" | grep -c '^    connected   100 casa  *enp8s0')" 1 \
+	"the TUI lists them, the active one says so"
+check "$(printf '%s\n' "$screen" | grep -c '^      root  *wlp3s0')" 1 \
 	"and the bases"
 
-tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjj%0Dj%0D%13' wait >/dev/null
+tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjj%0D%13' wait >/dev/null
 check "$(sent 'PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect no trusted no mac random tor on')" \
 	1 "Enter, a change and Ctrl+S save it"
 
-screen=$(tui wait 'keys 2' wait 'keys j%0D' wait 'keys jj%0D%0D%13' wait show)
-check "$(printf '%s\n' "$screen" | grep -c 'security  *wpa3  wpa3 needs a passphrase of 8')" \
+screen=$(tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjh%13' wait show)
+check "$(printf '%s\n' "$screen" | grep -c 'security  *wpa3 .*  wpa3 needs a passphrase of 8')" \
 	1 "the refusal goes by its row"
 
 : >"$dir/sudo"
-screen=$(tui wait 'keys 2' wait 'keys jjjj%0D' wait 'keys jj%0Djj%0D%13' wait show)
+screen=$(tui wait 'keys 2' wait 'keys jjjj%0D' wait 'keys jjl%13' wait show)
 check "$(cat "$dir/sudo"):$(printf '%s\n' "$screen" | grep -c 'no credentials window in this session: run icelink base set wlp3s0')" \
 	":1" "without SUDO_ASKPASS it says what to run"
 export SUDO_ASKPASS=/bin/true
-tui wait 'keys 2' wait 'keys jjjj%0D' wait 'keys jj%0Djj%0D%13' wait >/dev/null
+tui wait 'keys 2' wait 'keys jjjj%0D' wait 'keys jjl%13' wait >/dev/null
 check "$(cat "$dir/sudo")" "askpass
 base set wlp3s0 metric 600 wifi yes mac stable" \
 	"a base is saved through sudo -A"

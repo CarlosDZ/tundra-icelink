@@ -11,10 +11,10 @@
 #define WALL_ROWS RULE_MAX
 #define WALL_AGAIN (REQ_ONION - REQ_RULE_ADD + 1)
 
-enum wall_mode { WM_NONE, WM_TEXT, WM_CHOOSE };
+enum wall_mode { WM_NONE, WM_TEXT };
 
 struct rdraft {
-	int on, is_new, warned, row, choice, len;
+	int on, is_new, warned, row, len;
 	enum wall_mode mode;
 	char id[RULE_WORD], dir[RULE_WORD];
 	char kv[WALL_KEYS][RULE_TEXT], orig[WALL_KEYS][RULE_TEXT];

@@ -10,6 +10,8 @@
 #define DASH "\xe2\x94\x80"
 #define TEE "\xe2\x94\x9c"
 #define ELBOW "\xe2\x94\x94"
+#define PIPE "\xe2\x94\x82"
+#define MID " \xc2\xb7 "
 
 int netscene_channel(int freq) {
 	if (freq == 2484)
@@ -21,6 +23,13 @@ int netscene_channel(int freq) {
 	if (freq >= 5000 && freq < 5955)
 		return (freq - 5000) / 5;
 	return 0;
+}
+
+static void ns_act(struct card *c, const char *key, const char *label,
+                   uint32_t code) {
+	if (c->nact < CARD_ACTS)
+		c->act[c->nact++] =
+		    (struct button){key, label, code, 0, BOX_PLAIN, ZONE_NONE, 0};
 }
 
 static void ns_add(struct card *c, const char *fmt, ...) {
@@ -124,17 +133,16 @@ static void ns_card_iface(const struct app *a, const struct m_iface *f,
 	int has = strcmp(f->profile, "-") != 0;
 	int up = strcmp(f->state, "off") && strcmp(f->state, "idle") &&
 	         strcmp(f->state, "unmanaged");
-	char keys[CARD_TEXT] = "";
-	size_t n = 0;
 	if (has && !up)
-		n += (size_t)snprintf(keys + n, sizeof(keys) - n, "c connect  ");
-	if (up)
-		n += (size_t)snprintf(keys + n, sizeof(keys) - n,
-		                      "d disconnect  t tor  ");
-	if (wifi)
-		snprintf(keys + n, sizeof(keys) - n, "s search  w airplane");
-	if (keys[0])
-		ns_add(c, "%s", keys);
+		ns_act(c, "c", "connect", 'c');
+	if (up) {
+		ns_act(c, "d", "disconnect", 'd');
+		ns_act(c, "t", "tor", 't');
+	}
+	if (wifi) {
+		ns_act(c, "s", "search", 's');
+		ns_act(c, "w", "airplane", 'w');
+	}
 }
 
 static void ns_card_net(const struct app *a, const struct m_iface *f,
@@ -177,7 +185,9 @@ static void ns_card_net(const struct app *a, const struct m_iface *f,
 		netscene_span(left > 0 ? left : 0, text, sizeof(text));
 		ns_add(c, "lease %s left", text);
 	}
-	ns_add(c, "d disconnect  t tor  p profile");
+	ns_act(c, "d", "disconnect", 'd');
+	ns_act(c, "t", "tor", 't');
+	ns_act(c, "p", "profile", 'p');
 }
 
 static void ns_card_tor(const struct m_tor *t, struct card *c) {
@@ -190,7 +200,7 @@ static void ns_card_tor(const struct m_tor *t, struct card *c) {
 		ns_add(c, "from the switch, until it disconnects");
 	else if (strcmp(t->from, "-"))
 		ns_add(c, "from the %s", t->from);
-	ns_add(c, "t off");
+	ns_act(c, "t", "off", 't');
 }
 
 static void ns_card_found(const struct m_net *x, struct card *c) {
@@ -214,8 +224,11 @@ static void ns_card_found(const struct m_net *x, struct card *c) {
 		ns_add(c, "%s is not supported yet", x->security);
 	else if (!has && !strcmp(x->ssid, "-"))
 		ns_add(c, "needs its name");
-	else
-		ns_add(c, has ? "Enter connect  p profile" : "Enter connect");
+	else {
+		ns_act(c, "Enter", "connect", KEY_ENTER);
+		if (has)
+			ns_act(c, "p", "profile", 'p');
+	}
 }
 
 static void ns_card_virt(const struct m_virt *v, struct card *c) {
@@ -258,7 +271,7 @@ void netscene_card(const struct app *a, const struct netmap *map, int i,
 		ns_card_found(&a->m.nets[n->ref], c);
 		break;
 	case NODE_MORE:
-		ns_add(c, "Enter show them");
+		ns_act(c, "Enter", "show them", KEY_ENTER);
 		break;
 	case NODE_VIRT:
 	case NODE_MEMBER:
@@ -267,36 +280,39 @@ void netscene_card(const struct app *a, const struct netmap *map, int i,
 	}
 }
 
+static int ns_tall(const struct netmap *map) {
+	int t = 0;
+	for (int i = 0; i < map->nn; i++)
+		if (map->n[i].y + 1 > t)
+			t = map->n[i].y + 1;
+	return t;
+}
+
 static int ns_offset(const struct netmap *map, int cur, int avail) {
-	if (map->height <= avail || cur < 0)
+	int tall = ns_tall(map);
+	if (tall <= avail || cur < 0)
 		return 0;
 	int y = map->n[cur].y - avail / 2;
 	if (y < 0)
 		y = 0;
-	if (y > map->height - avail)
-		y = map->height - avail;
+	if (y > tall - avail)
+		y = tall - avail;
 	return y;
 }
 
-static void ns_tabs(struct scene *sc, const struct app *a) {
-	static const char *const name[2] = {"Interfaces", "Virtual"};
-	int x = 1;
-	for (int i = 0; i < 2; i++) {
-		int on = a->net.tab == i;
-		int end = scene_put(sc, x, 1, name[i], on ? A_BOLD : A_DIM, FG_DEFAULT);
-		scene_zone_add(sc, (struct box){x, 1, end - x, 1}, ZONE_TAB, i);
-		x = end + 3;
-	}
-}
-
-static void ns_links(struct scene *sc, const struct netmap *map, int top) {
+static void ns_links(struct scene *sc, const struct netmap *map, int top,
+                     int off, int avail) {
 	for (int i = 0; i < map->nn; i++) {
 		const struct node *n = &map->n[i];
-		int y = top + n->y;
+		int y = top + n->y - off;
+		if (y < top || y >= top + avail)
+			continue;
 		if (n->kind == NODE_FOUND || n->kind == NODE_MORE ||
 		    n->kind == NODE_MEMBER) {
 			scene_put(sc, n->x - 2, y, n->last ? ELBOW : TEE, A_DIM,
 			          FG_DEFAULT);
+			if (y - 1 >= top)
+				scene_put(sc, n->x - 2, y - 1, PIPE, A_DIM, FG_DEFAULT);
 			continue;
 		}
 		if (i + 1 >= map->nn || map->n[i + 1].row != n->row)
@@ -308,8 +324,19 @@ static void ns_links(struct scene *sc, const struct netmap *map, int top) {
 
 static void ns_node(struct scene *sc, const struct node *n, int y, int on,
                     int ref) {
-	int x = scene_put(sc, n->x, y, n->label, on ? A_BOLD : 0, FG_DEFAULT);
+	int x = n->x;
+	if (n->num[0])
+		x = scene_put(sc, x, y, n->num, A_DIM, FG_DEFAULT) + 1;
+	x = scene_put(sc, x, y, n->label, on ? A_BOLD : 0, FG_DEFAULT);
 	x += n->pad;
+	if (n->bars >= 0) {
+		static const char *const bar[NETMAP_BARS] = {
+		    "\xe2\x96\x82", "\xe2\x96\x84", "\xe2\x96\x86", "\xe2\x96\x88"};
+		x++;
+		for (int i = 0; i < NETMAP_BARS; i++)
+			x = scene_put(sc, x, y, bar[i], i < n->bars ? 0 : A_DIM,
+			              i < n->bars ? FG_BLUE : FG_DEFAULT);
+	}
 	if (n->info[0])
 		x = scene_put(sc, x + 1, y, n->info, A_DIM, FG_DEFAULT);
 	if (n->marks[0])
@@ -350,6 +377,19 @@ static void ns_place(struct scene *sc, const struct netmap *map,
 	*b = (struct box){x < 1 ? 1 : x, y < top ? top : y, w, h};
 }
 
+static int ns_act_rows(const struct card *c, int room) {
+	int rows = 1, x = 0;
+	for (int i = 0; i < c->nact; i++) {
+		int w = scene_button_width(&c->act[i]);
+		if (x && x + w > room) {
+			rows++;
+			x = 0;
+		}
+		x += w + 2;
+	}
+	return rows;
+}
+
 struct overlay {
 	int on, field;
 	struct box b;
@@ -360,14 +400,18 @@ static void ns_card_box(struct scene *sc, const struct app *a,
                         const struct netmap *map, int cur, int ny, int top,
                         int bottom, int64_t now, struct overlay *o) {
 	netscene_card(a, map, cur, now, &o->c);
-	int w = 0;
+	int w = 0, bw = 0;
 	for (int i = 0; i < o->c.n; i++) {
 		int lw = scene_width(o->c.line[i]);
 		if (lw > w)
 			w = lw;
 	}
+	for (int i = 0; i < o->c.nact; i++)
+		bw += scene_button_width(&o->c.act[i]) + (i ? 2 : 0);
+	if (bw > w)
+		w = bw < sc->w - 8 ? bw : sc->w - 8;
 	w += 4;
-	int h = o->c.n + 2;
+	int h = o->c.n + 2 + (o->c.nact ? 2 * ns_act_rows(&o->c, w - 4) : 0);
 	if (h > bottom - top || w > sc->w - 2)
 		return;
 	ns_place(sc, map, &map->n[cur], ny, w, h, top, bottom, &o->b);
@@ -376,7 +420,7 @@ static void ns_card_box(struct scene *sc, const struct app *a,
 
 static void ns_field_box(struct scene *sc, const struct netmap *map,
                          const struct node *n, int y, struct overlay *o) {
-	int w = 4 + 9 + 32;
+	int w = 4 + 9 + 32 + 6;
 	int x = n->x + n->w + 3;
 	for (int i = 0; i < map->nn; i++) {
 		const struct node *m = &map->n[i];
@@ -404,12 +448,14 @@ static void ns_card_draw(struct scene *sc, const struct overlay *o) {
 	const struct box *b = &o->b;
 	for (int i = 0; i < o->c.n; i++)
 		scene_put(sc, b->x + 2, b->y + 1 + i, o->c.line[i], i ? 0 : A_BOLD,
-		          o->c.warn >> i & 1     ? FG_RED
-		          : i == o->c.n - 1 && i ? FG_CYAN
-		                                 : FG_DEFAULT);
+		          o->c.warn >> i & 1 ? FG_RED : FG_DEFAULT);
 	struct layer *l = scene_layer(sc, LAYER_CARD, 0, b->x, b->y);
-	scene_rect(sc, l, 25, 25, b->w * 100 - 50, b->h * 100 - 50, 40, "surface",
-	           "focus", 1);
+	scene_rect(sc, l, 25, 25, b->w * 100 - 50, b->h * 100 - 50,
+	           2 * SCENE_RADIUS, "surface", "focus", 1);
+	scene_zone_add(sc, *b, ZONE_NONE, 0);
+	if (o->c.nact)
+		scene_buttons(sc, l, b->x + 2, b->y + o->c.n + 2, b->x + b->w - 2,
+		              o->c.act, o->c.nact);
 }
 
 static void ns_field_draw(struct scene *sc, const struct app *a,
@@ -417,7 +463,7 @@ static void ns_field_draw(struct scene *sc, const struct app *a,
 	const struct field *f = &a->net.field;
 	const struct box *b = &o->b;
 	char text[FIELD_MAX * 3 + 1];
-	int room = b->w - 4 - 9, from = f->len > room ? f->len - room : 0;
+	int room = b->w - 4 - 9 - 6, from = f->len > room ? f->len - room : 0;
 	size_t k = 0;
 	for (int i = from; i < f->len; i++) {
 		if (f->show)
@@ -432,8 +478,13 @@ static void ns_field_draw(struct scene *sc, const struct app *a,
 	scene_put(sc, e, b->y + 1, text, 0, FG_DEFAULT);
 	explicit_bzero(text, sizeof(text));
 	struct layer *l = scene_layer(sc, LAYER_FIELD, 0, b->x, b->y);
-	scene_rect(sc, l, 25, 25, b->w * 100 - 50, b->h * 100 - 50, 40, "surface",
-	           "focus", 2);
+	scene_rect(sc, l, 25, 25, b->w * 100 - 50, b->h * 100 - 50,
+	           2 * SCENE_RADIUS, "surface", "focus", 2);
+	scene_zone_add(sc, *b, ZONE_NONE, 0);
+	struct button show = {"",          f->show ? "hide" : "show", 0, 0,
+	                      BOX_PLAIN,   ZONE_REVEAL,               0};
+	scene_button(sc, l, b->x + b->w - 2 - scene_button_width(&show), b->y + 1,
+	             &show);
 }
 
 static const struct node *ns_field_node(const struct app *a,
@@ -459,24 +510,144 @@ static const char *ns_more_text(int above, int below) {
 	return above ? "more above" : below ? "more below" : NULL;
 }
 
+static int ns_card_width(const struct card *c) {
+	int w = 0, bw = 0;
+	for (int i = 0; i < c->n; i++) {
+		int lw = scene_width(c->line[i]);
+		if (lw > w)
+			w = lw;
+	}
+	for (int i = 0; i < c->nact; i++)
+		bw += scene_button_width(&c->act[i]) + (i ? 2 : 0);
+	return bw > w ? bw : w;
+}
+
+static void ns_card_panel(struct scene *sc, const struct card *c,
+                          struct box b) {
+	struct layer *l = scene_panel(sc, LAYER_CARD, b, 0);
+	if (!c->n)
+		return;
+	const char *t = c->line[0];
+	scene_tabs(sc, l, b.x + 2, b.y + 1, &t, 1, 0, 0);
+	int y = b.y + 3;
+	for (int i = 1; i < c->n && y < b.y + b.h - 1; i++, y++) {
+		char line[CARD_TEXT];
+		snprintf(line, sizeof(line), "%s", c->line[i]);
+		line[text_fit(line, strlen(line), b.w - 6)] = '\0';
+		scene_put(sc, b.x + 3, y, line, 0,
+		          c->warn >> i & 1 ? FG_RED : FG_DEFAULT);
+	}
+	if (c->nact && y + 2 < b.y + b.h - 1)
+		scene_buttons(sc, l, b.x + 3, y + 1, b.x + b.w - 3, c->act, c->nact);
+}
+
+static int ns_strip_lines(const struct card *c, int room) {
+	int rows = c->n > 1 ? 1 : 0, x = 0, mid = scene_width(MID);
+	for (int i = 1; i < c->n; i++) {
+		int w = scene_width(c->line[i]);
+		if (x && x + mid + w > room) {
+			rows++;
+			x = 0;
+		}
+		x += (x ? mid : 0) + (w < room ? w : room);
+	}
+	return rows > NETSCENE_STRIP ? NETSCENE_STRIP : rows;
+}
+
+static int ns_strip_height(const struct card *c, int w) {
+	int bw = 0;
+	for (int i = 0; i < c->nact; i++)
+		bw += scene_button_width(&c->act[i]) + (i ? 2 : 0);
+	int tw = c->n ? scene_width(c->line[0]) : 0;
+	int lines = ns_strip_lines(c, w - 6);
+	return 4 + (lines ? lines : 1) + (tw + 6 + bw <= w - 4 ? 0 : 2);
+}
+
+static void ns_card_strip(struct scene *sc, const struct card *c,
+                          struct box b) {
+	struct layer *l = scene_panel(sc, LAYER_CARD, b, 0);
+	if (!c->n)
+		return;
+	const char *t = c->line[0];
+	scene_tabs(sc, l, b.x + 2, b.y + 1, &t, 1, 0, 0);
+	int x0 = b.x + 3, right = b.x + b.w - 3, x = x0, y = b.y + 3;
+	int last = y + ns_strip_lines(c, right - x0) - 1;
+	for (int i = 1; i < c->n; i++) {
+		char line[CARD_TEXT];
+		snprintf(line, sizeof(line), "%s", c->line[i]);
+		int w = scene_width(line);
+		if (x > x0 && x + scene_width(MID) + w > right) {
+			if (y == last)
+				break;
+			y++;
+			x = x0;
+		}
+		if (x > x0)
+			x = scene_put(sc, x, y, MID, A_DIM, FG_DEFAULT);
+		line[text_fit(line, strlen(line), right - x)] = '\0';
+		x = scene_put(sc, x, y, line, 0,
+		              c->warn >> i & 1 ? FG_RED : FG_DEFAULT);
+	}
+	if (!c->nact)
+		return;
+	int bw = 0;
+	for (int i = 0; i < c->nact; i++)
+		bw += scene_button_width(&c->act[i]) + (i ? 2 : 0);
+	int tw = scene_width(c->line[0]);
+	if (tw + 6 + bw <= b.w - 4)
+		scene_buttons(sc, l, right - bw, b.y + 1, right, c->act, c->nact);
+	else
+		scene_buttons(sc, l, x0, last + 2, right, c->act, c->nact);
+}
+
 void netscene_build(struct scene *sc, const struct app *a, int64_t now) {
+	static const char *const tabs[2] = {"Interfaces", "Virtual"};
 	static struct netmap map;
 	static struct overlay o;
+	static struct card side;
 	memset(&o, 0, sizeof(o));
 	network_map(a, &map);
-	ns_tabs(sc, a);
-	int top = NETSCENE_TOP, bottom = sc->h - 2;
+	int y0 = SCENE_SUB, end = sc->h - 2;
+	int cur = network_cursor(a, &map), dx = NETSCENE_DX;
+	int cardw = 0;
+	if (cur >= 0 && sc->w >= SCENE_WIDE) {
+		netscene_card(a, &map, cur, now, &side);
+		cardw = ns_card_width(&side) + 6;
+		if (cardw < 36)
+			cardw = 36;
+		if (cardw > 52)
+			cardw = 52;
+		if (ns_right_of(&map) + dx + 3 > sc->w - 2 - cardw)
+			cardw = 0;
+	}
+	int strip = 0;
+	if (cur >= 0 && !cardw) {
+		netscene_card(a, &map, cur, now, &side);
+		strip = ns_strip_height(&side, sc->w - 2);
+		if (end - y0 - strip < 8)
+			strip = 0;
+	}
+	struct box tb = {1, y0, sc->w - 2 - cardw, end - y0 - strip};
+	for (int i = 0; i < map.nn; i++)
+		map.n[i].x += dx;
+	struct layer *pl = scene_panel(sc, LAYER_TREE, tb, !a->net.field.on);
+	scene_tabs(sc, pl, tb.x + 2, tb.y + 1, tabs, 2, a->net.tab, 1);
+	if (cardw)
+		ns_card_panel(sc, &side, (struct box){tb.x + tb.w, y0, cardw, end - y0});
+	if (strip)
+		ns_card_strip(sc, &side, (struct box){1, end - strip, sc->w - 2, strip});
+	int top = tb.y + 3, bottom = tb.y + tb.h - 1;
 	int avail = bottom - top;
-	int cur = network_cursor(a, &map);
 	int off = ns_offset(&map, cur, avail);
 	if (!map.nn)
-		scene_put(sc, 1, top,
+		scene_put(sc, tb.x + 3, top,
 		          a->net.tab ? "no virtual interfaces" : "no interfaces", A_DIM,
 		          FG_DEFAULT);
 	const struct node *fn = a->net.field.on ? ns_field_node(a, &map) : NULL;
 	if (fn && fn->y - off >= 0 && fn->y - off < avail)
 		ns_field_box(sc, &map, fn, top + fn->y - off, &o);
-	else if (cur >= 0 && map.n[cur].y - off >= 0 && map.n[cur].y - off < avail)
+	else if (!cardw && !strip && cur >= 0 && map.n[cur].y - off >= 0 &&
+	         map.n[cur].y - off < avail)
 		ns_card_box(sc, a, &map, cur, top + map.n[cur].y - off, top, bottom,
 		            now, &o);
 	struct layer *cards = scene_layer(sc, LAYER_CARDS, 0, 0, top);
@@ -489,21 +660,20 @@ void netscene_build(struct scene *sc, const struct app *a, int64_t now) {
 		int w = n->w + (n->alert ? 2 : 0);
 		if (ns_hits(&o, n->x - 1, n->x + w + 1, top + y))
 			continue;
-		scene_rect(sc, cards, (n->x - 1) * 100 + 50, y * 100 + 10,
-		           (w + 1) * 100, 80, 30, "surface",
-		           i == cur ? "focus" : "border", i == cur ? 2 : 1);
+		scene_box(sc, cards, (struct box){n->x, top + y, w, 1},
+		          i == cur ? BOX_FOCUS : BOX_PLAIN);
 	}
-	ns_links(sc, &map, top - off);
-	const char *more = ns_more_text(off > 0, map.height - off > avail);
+	ns_links(sc, &map, top, off, avail);
+	const char *more = ns_more_text(off > 0, ns_tall(&map) - off > avail);
 	if (more)
-		scene_right(sc, 1, more, A_DIM, FG_DEFAULT);
+		scene_put(sc, tb.x + tb.w - 3 - scene_width(more), tb.y + 1, more,
+		          A_DIM, FG_DEFAULT);
 	if (o.on) {
 		ns_box_clear(sc, o.b);
 		if (o.field)
 			ns_field_draw(sc, a, &o);
 		else
 			ns_card_draw(sc, &o);
-		scene_zone_add(sc, o.b, ZONE_NONE, 0);
 	}
 	if (a->net.msg[0])
 		scene_put(sc, 1, sc->h - 2, a->net.msg, 0,

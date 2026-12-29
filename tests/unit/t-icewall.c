@@ -138,18 +138,25 @@ int main(void) {
 	      "two columns in the order they apply, the default last");
 
 	build();
-	CHECK(strstr(at(2), "In") && strstr(at(2), "Out"), "the two columns");
-	CHECK(strstr(at(3), "onion sshd 22 \xe2\x86\x92 127.0.0.1:22 open"),
+	CHECK(strstr(at(4), "In   8 rules") && strstr(at(4), "Out   3 rules"),
+	      "the two columns, with how many");
+	int r = find_row("sshd  22  \xe2\x86\x92  127.0.0.1:22");
+	CHECK(r >= 0 && strstr(at(r), "onion") && strstr(at(r), "open"),
 	      "an onion service in the input");
-	CHECK(find_row("onion -web 80") >= 0, "its name decoded");
-	int r = find_row("allow tcp port 22 from 192.168.1.0/24 root");
-	CHECK(r >= 0, "a rule of root, with its mark");
-	r = find_row("allow tcp port 8080 \xc2\xb7 only on 500-casa, inactive");
-	CHECK(r >= 0 && sc.cells[r * sc.w + 3].attr & A_DIM,
+	CHECK(find_row("-web  80") >= 0, "its name decoded");
+	r = find_row("allow    tcp 22  from 192.168.1.0/24");
+	CHECK(r >= 0 && strstr(at(r), "root"), "a rule of root, with its mark");
+	r = find_row("allow    tcp 8080   500 casa");
+	int c = r >= 0 ? (int)(strstr(at(r), "tcp 8080") - row) : 0;
+	CHECK(r >= 0 && strstr(at(r), "inactive") &&
+	          sc.cells[r * sc.w + c].attr & A_DIM,
 	      "one tied to a network that is not on, dimmed");
-	CHECK(strstr(at(3), "accept local") && strstr(at(4), "deny to 10.0.0.5") &&
-	          strstr(at(5), "default deny from icelink"),
+	int ra = find_row("accept   local"), rd = find_row("deny    to 10.0.0.5");
+	int rf = find_row("when no rule matches");
+	CHECK(ra >= 0 && ra < rd && rd < rf && strstr(at(rf), "from icelink"),
 	      "the output, its default last");
+	CHECK(find_row("drop    rest") > find_row("udp 53  on enp8s0"),
+	      "a row each two lines when they fit");
 	CHECK(find_row("tor mode") < 0, "no tor line out of tor mode");
 	CHECK(strstr(at(23), "Space close"), "the keys of the cursor");
 
@@ -185,11 +192,14 @@ int main(void) {
 	          !strcmp(a.wall.d.kv[WK_PROFILE], "500-casa") &&
 	          !icewall_dirty(&a.wall.d),
 	      "Enter edits an added rule");
-	keys("\r");
-	CHECK(a.wall.d.mode == WM_CHOOSE, "the verdict from a list");
-	keys("j\r");
+	keys("l");
 	CHECK(!strcmp(a.wall.d.kv[WK_VERDICT], "deny") && icewall_dirty(&a.wall.d),
-	      "chosen");
+	      "l takes the next verdict");
+	keys("l");
+	CHECK(!strcmp(a.wall.d.kv[WK_VERDICT], "deny"), "and stops at the last");
+	keys("\r");
+	CHECK(!strcmp(a.wall.d.kv[WK_VERDICT], "allow"), "Enter goes round");
+	keys("\r");
 	keys("jjj\r");
 	keys("\x7f\x7f\x7f\x7f"
 	     "443,8443\r");
@@ -226,12 +236,14 @@ int main(void) {
 	CHECK(!a.wall.d.on, "a second Esc drops it");
 
 	keys("hn");
-	keys("jjjjjj\r");
-	CHECK(a.wall.d.mode == WM_CHOOSE && a.wall.d.choice == 1,
-	      "the profile list starts at its value");
-	keys("k\r");
-	keys("kkkk\r");
-	keys("j\r");
+	keys("jjjjjj");
+	char opts[WALL_OPTIONS][MODEL_VALUE];
+	int no = icewall_options(&a, WK_PROFILE, opts, WALL_OPTIONS);
+	CHECK(icewall_choice(&a.wall.d, WK_PROFILE, opts, no) == 1,
+	      "the profile starts at the network in use");
+	keys("h");
+	keys("kkkk");
+	keys("l");
 	keys("j\r22\r");
 	CHECK(!strcmp(a.wall.d.kv[WK_PROFILE], "-") &&
 	          !strcmp(a.wall.d.kv[WK_PROTOCOL], "tcp"),
@@ -278,9 +290,16 @@ int main(void) {
 	out.n = 0;
 	app_sudo_done(&a, 0, "", &out);
 
+	a.h = 16;
+	build();
+	r = find_row("tcp port 22 from 192.168.1.0/24");
+	CHECK(r >= 0 && strstr(at(r + 1), "tcp port 8080"),
+	      "short, one line each, as text");
+	a.h = 24;
+
 	snprintf(a.m.ifs[0].tor, sizeof(a.m.ifs[0].tor), "on");
 	build();
-	CHECK(strstr(at(1), "tor mode: the rules of the files"),
+	CHECK(strstr(at(3), "tor mode  the rules of the files"),
 	      "tor mode, a line above says it");
 
 	struct m_rule odd;

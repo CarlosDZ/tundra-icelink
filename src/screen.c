@@ -24,7 +24,8 @@ static void sgr(struct buf *b, int attr, int fg) {
 		buf_adds(b, ";7");
 	if (fg != FG_DEFAULT) {
 		char n[8];
-		snprintf(n, sizeof(n), ";%d", 30 + fg);
+		snprintf(n, sizeof(n), ";%d",
+		         fg == FG_INK ? 30 : fg < 8 ? 30 + fg : 90 + fg - 8);
 		buf_adds(b, n);
 	}
 	buf_addc(b, 'm');
@@ -97,6 +98,7 @@ void screen_layer(const struct scene *sc, const struct layer *l,
 			buf_adds(b, s->line);
 			buf_adds(b, px);
 		}
+		buf_adds(b, " edge pixel");
 	}
 }
 

@@ -105,7 +105,7 @@ static int pf_shown(const struct draft *d, const struct m_key *k) {
 		       (strcmp(profiles_value(d, k->name), "-") && !d->pass_drop) ||
 		       pf_extra(d, k->name) || k->required;
 	return k->required || strcmp(profiles_value(d, k->name), "-") ||
-	       pf_extra(d, k->name);
+	       strcmp(pf_orig(d, k->name), "-") || pf_extra(d, k->name);
 }
 
 int profiles_erows(const struct app *a, struct erow *rows, int max) {
@@ -142,6 +142,25 @@ static int pf_split(const char *list, char (*opts)[MODEL_VALUE], int n,
 		p += *p == ',';
 	}
 	return n;
+}
+
+int profiles_binary(const struct m_key *k) {
+	return k && !strcmp(k->free, "-") &&
+	       (!strcmp(k->values, "yes,no") || !strcmp(k->values, "on,off"));
+}
+
+int profiles_binary_on(const struct m_key *k, const char *value) {
+	size_t n = strcspn(k->values, ",");
+	return strlen(value) == n && !strncmp(value, k->values, n);
+}
+
+static void pf_flip(struct draft *d, const struct m_key *k) {
+	const char *v = profiles_value(d, k->name);
+	char first[8], second[8];
+	size_t n = strcspn(k->values, ",");
+	snprintf(first, sizeof(first), "%.*s", (int)n, k->values);
+	snprintf(second, sizeof(second), "%s", k->values + n + 1);
+	pf_set(d, k->name, profiles_binary_on(k, v) ? second : first);
 }
 
 int profiles_options(const struct app *a, const struct erow *r,
@@ -410,12 +429,69 @@ static void pf_fingerprint(struct app *a, struct acts *out) {
 	app_send(out, REQ_FINGERPRINT, line);
 }
 
+static void pf_pick(struct app *a, const struct erow *r, const char *opt);
+
+int profiles_choice(const struct app *a, const struct erow *r,
+                    char (*opts)[MODEL_VALUE], int n) {
+	if (r->kind == ER_ADD)
+		return a->prof.d.choice < n ? a->prof.d.choice : -1;
+	const char *v = profiles_value(&a->prof.d, r->key);
+	char raw[MODEL_VALUE];
+	const char *want = OPT_UNSET;
+	if (pf_secret(r->k) && a->prof.d.pass_set)
+		return -1;
+	if (!strcmp(v, "*")) {
+		want = "*";
+	} else if (strcmp(v, "-")) {
+		int len = proto_decode(v, raw, sizeof(raw));
+		if (len < 0)
+			return -1;
+		raw[len] = '\0';
+		want = raw;
+	}
+	for (int i = 0; i < n; i++)
+		if (!strcmp(opts[i], want))
+			return i;
+	return -1;
+}
+
+static void pf_step(struct app *a, const struct erow *r, int delta, int wrap) {
+	struct draft *d = &a->prof.d;
+	char opts[PROF_OPTIONS][MODEL_VALUE];
+	int n = profiles_options(a, r, opts, PROF_OPTIONS), idx[PROF_OPTIONS];
+	int m = 0, pos = -1, cur = profiles_choice(a, r, opts, n);
+	for (int i = 0; i < n; i++) {
+		if (!strcmp(opts[i], OPT_OTHER))
+			continue;
+		if (i == cur)
+			pos = m;
+		idx[m++] = i;
+	}
+	if (!m)
+		return;
+	if (pos < 0)
+		pos = delta > 0 ? -1 : m;
+	pos += delta;
+	if (wrap)
+		pos = (pos % m + m) % m;
+	pf_clamp(&pos, m);
+	if (r->kind == ER_ADD)
+		d->choice = idx[pos];
+	else
+		pf_pick(a, r, opts[idx[pos]]);
+}
+
 static void pf_enter_row(struct app *a, const struct erow *r,
                          struct acts *out) {
 	struct draft *d = &a->prof.d;
 	if (r->kind == ER_ADD) {
-		d->mode = EM_ADD;
-		d->choice = 0;
+		char opts[PROF_OPTIONS][MODEL_VALUE];
+		int n = profiles_options(a, r, opts, PROF_OPTIONS);
+		if (n) {
+			pf_clamp(&d->choice, n);
+			pf_pick(a, r, opts[d->choice]);
+			d->choice = 0;
+		}
 		return;
 	}
 	if (!strcmp(r->k->name, "fingerprint")) {
@@ -426,8 +502,14 @@ static void pf_enter_row(struct app *a, const struct erow *r,
 		pf_begin_text(d, r->k);
 		return;
 	}
-	d->mode = EM_CHOOSE;
-	d->choice = 0;
+	if (profiles_binary(r->k)) {
+		pf_flip(d, r->k);
+		return;
+	}
+	if (strcmp(r->k->free, "-"))
+		pf_pick(a, r, OPT_OTHER);
+	else
+		pf_step(a, r, 1, 1);
 }
 
 static void pf_commit_text(struct draft *d, const struct m_key *k) {
@@ -511,21 +593,6 @@ static void pf_editor_key(struct app *a, const struct key *k,
 	}
 	if (k->type == KEY_RELEASE)
 		return;
-	if (d->mode == EM_CHOOSE || d->mode == EM_ADD) {
-		char opts[PROF_OPTIONS][MODEL_VALUE];
-		int no = r ? profiles_options(a, r, opts, PROF_OPTIONS) : 0;
-		int mv = pf_moves(k);
-		if (mv) {
-			d->choice += mv;
-			pf_clamp(&d->choice, no);
-		} else if (k->code == KEY_ESC) {
-			d->mode = EM_NONE;
-		} else if (k->code == KEY_ENTER && no) {
-			pf_clamp(&d->choice, no);
-			pf_pick(a, r, opts[d->choice]);
-		}
-		return;
-	}
 	if (k->code == 's' && k->mods == MOD_CTRL) {
 		d->warned = 0;
 		if (a->sudo_busy)
@@ -550,11 +617,24 @@ static void pf_editor_key(struct app *a, const struct key *k,
 	}
 	d->warned = 0;
 	int mv = pf_moves(k);
+	int side = k->mods ? 0
+	           : k->code == 'h' || k->code == KEY_LEFT  ? -1
+	           : k->code == 'l' || k->code == KEY_RIGHT ? 1
+	                                                    : 0;
 	if (mv) {
 		d->row += mv;
 		pf_clamp(&d->row, n);
+	} else if (side && r && r->kind == ER_KEY && profiles_binary(r->k)) {
+		pf_flip(d, r->k);
+	} else if (side && r &&
+	           (r->kind == ER_ADD ||
+	            (strcmp(r->k->values, "-") && !pf_secret(r->k)))) {
+		pf_step(a, r, side, 0);
 	} else if (k->code == KEY_ENTER && r) {
 		pf_enter_row(a, r, out);
+	} else if ((k->code == KEY_DELETE || k->code == KEY_BACKSPACE) && r &&
+	           r->kind == ER_KEY && !r->k->required) {
+		pf_pick(a, r, OPT_UNSET);
 	}
 }
 
@@ -713,18 +793,42 @@ void profiles_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
                     struct acts *out) {
 	struct profview *v = &a->prof;
 	struct key enter = {.code = KEY_ENTER, .type = KEY_PRESS};
-	if (kind != ZONE_NODE || v->field != PF_NONE)
-		return;
-	if (v->d.on) {
-		struct erow rows[MODEL_KEYS + 1];
-		int n = profiles_erows(a, rows, MODEL_KEYS + 1);
-		if (v->d.mode != EM_NONE || ref < 0 || ref >= n)
-			return;
-		if (v->d.row == ref)
-			profiles_key(a, &enter, now, out);
-		v->d.row = ref;
+	if (kind == ZONE_REVEAL && v->d.on) {
+		v->d.show = !v->d.show;
 		return;
 	}
+	if (kind == ZONE_OPTION && ref >= 0 && v->field == PF_NEW) {
+		v->choice = ref;
+		profiles_key(a, &enter, now, out);
+		return;
+	}
+	if (v->d.on && v->field == PF_NONE && ref >= 0 &&
+	    (kind == ZONE_OPTION || kind == ZONE_NODE || kind == ZONE_TOGGLE)) {
+		struct draft *d = &v->d;
+		struct erow rows[MODEL_KEYS + 1];
+		int n = profiles_erows(a, rows, MODEL_KEYS + 1);
+		int row = kind == ZONE_OPTION ? ref / PROF_OPTIONS : ref;
+		if (!d->loaded || d->broken || row >= n)
+			return;
+		if (d->mode == EM_TEXT && d->row < n && rows[d->row].kind == ER_KEY)
+			pf_commit_text(d, rows[d->row].k);
+		d->row = row;
+		d->warned = 0;
+		const struct erow *r = &rows[row];
+		if (kind == ZONE_OPTION) {
+			char opts[PROF_OPTIONS][MODEL_VALUE];
+			int no = profiles_options(a, r, opts, PROF_OPTIONS);
+			if (ref % PROF_OPTIONS < no)
+				pf_pick(a, r, opts[ref % PROF_OPTIONS]);
+		} else if (kind == ZONE_TOGGLE ||
+		           (r->kind == ER_KEY && !strcmp(r->k->values, "-"))) {
+			profiles_key(a, &enter, now, out);
+		}
+		return;
+	}
+	if ((kind != ZONE_NODE && kind != ZONE_TOGGLE) || v->field != PF_NONE ||
+	    v->d.on)
+		return;
 	struct prow rows[PROF_ROWS];
 	int n = profiles_list(a, rows, PROF_ROWS);
 	if (ref < 0 || ref >= n)

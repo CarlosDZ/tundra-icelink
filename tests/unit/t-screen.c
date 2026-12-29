@@ -40,8 +40,8 @@ int main(void) {
 	CHECK(screen_encode(&scr, &sc, &b) == 0 && strstr(b.s, "\x1b[2J") &&
 	          count(b.s, "\x1b_frost layer") == 4,
 	      "the first frame clears and sends every layer");
-	CHECK(strstr(b.s, "\x1b_frost layer 1 below; rect 0.25 0.25 27.50 8.50 "
-	                  "radius 0.60 fill surface line focus 2"),
+	CHECK(strstr(b.s, "\x1b_frost layer 1 below; rect 0.25 0.25 36.50 8.50 "
+	                  "radius 0.50 fill surface line focus 2 edge pixel"),
 	      "a layer is anchored rects in cells");
 	b.n = 0;
 	scene_build(&sc, &a, 0);

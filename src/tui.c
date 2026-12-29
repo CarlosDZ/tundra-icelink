@@ -88,19 +88,42 @@ static char *tui_file(const char *dir, const char *name, size_t max,
 	return data;
 }
 
-static const struct tormap *tui_map(const char *dir) {
-	static struct tormap m;
-	size_t n = 0, ncc = 0;
-	char *toa = tui_file(dir, "worldmap.toa", TORMAP_FILE, &n);
-	char *cc = NULL;
-	if (toa && tormap_size((const unsigned char *)toa, n, &m.w, &m.h) == 0 &&
-	    (cc = tui_file(dir, "countries", 64 * TORMAP_COUNTRIES, &ncc))) {
-		buf_b64(&m.b64, (const unsigned char *)toa, n);
-		tormap_countries(&m, cc);
-	}
+static int tui_map_one(const char *dir, const char *name, struct tormap *m) {
+	size_t n = 0;
+	char *toa = tui_file(dir, name, TORMAP_FILE, &n);
+	if (toa && tormap_size((const unsigned char *)toa, n, &m->w, &m->h) == 0)
+		buf_b64(&m->b64, (const unsigned char *)toa, n);
 	free(toa);
+	return m->b64.n && !m->b64.oom ? 0 : -1;
+}
+
+static const struct tormap *tui_map(const char *dir, int *count) {
+	static const char *const name[TORMAP_SIZES] = {
+	    "worldmap-small.toa", "worldmap.toa", "worldmap-large.toa"};
+	static struct tormap m[TORMAP_SIZES];
+	struct tormap *base = &m[1];
+	size_t ncc = 0;
+	char *cc = NULL;
+	*count = 0;
+	if (tui_map_one(dir, name[1], base) < 0 ||
+	    !(cc = tui_file(dir, "countries", 64 * TORMAP_COUNTRIES, &ncc))) {
+		free(cc);
+		return NULL;
+	}
+	tormap_countries(base, cc);
 	free(cc);
-	return m.b64.n && !m.b64.oom ? &m : NULL;
+	int n = 0;
+	for (int i = 0; i < TORMAP_SIZES; i++) {
+		if (i != 1 && tui_map_one(dir, name[i], &m[i]) < 0)
+			continue;
+		if (i != 1)
+			tormap_scale(&m[i], base);
+		if (n != i)
+			m[n] = m[i];
+		n++;
+	}
+	*count = n;
+	return m;
 }
 
 static int tui_askpass(void) {
@@ -250,7 +273,7 @@ int tui_run(const struct run_env *env) {
 	term_size(&tm, &w, &h);
 	app_init(&t.a, w, h);
 	t.a.askpass = tui_askpass();
-	t.a.map = tui_map(env->share);
+	t.a.map = tui_map(env->share, &t.a.nmap);
 	t.env = env;
 	netd_init(&t.nd, env->netd);
 	t.now = clock_ms();
@@ -375,7 +398,7 @@ int tui_headless(const struct run_env *env, int w, int h) {
 	char line[1024], keys[1024];
 	app_init(&t.a, w, h);
 	t.a.askpass = tui_askpass();
-	t.a.map = tui_map(env->share);
+	t.a.map = tui_map(env->share, &t.a.nmap);
 	t.env = env;
 	netd_init(&t.nd, env->netd);
 	tui_netd(&t, 0);

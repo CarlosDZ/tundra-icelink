@@ -109,27 +109,33 @@ int main(void) {
 	                             "security wpa2 mac - tor on",
 	                             "OK", NULL});
 	build();
-	CHECK(!strcmp(at(1), " tor on \xc2\xb7 wlp3s0 \xc2\xb7 bridge snowflake "
-	                     "\xc2\xb7 from the switch"),
+	CHECK(strstr(at(SCENE_HEAD), "tor on \xc2\xb7 wlp3s0 \xc2\xb7 bridge "
+	                             "snowflake \xc2\xb7 from the switch"),
 	      "the state of tor on top");
 	CHECK(find_row("de alpha \xe2\x94\x80 nl beta \xe2\x94\x80 ?? gamma") ==
-	              3 &&
-	          strstr(at(3), "git \xe2\x86\x92 github.com:443"),
-	      "a circuit per row, with its relays and what it carries");
-	CHECK(strstr(at(4), "curl \xe2\x86\x92 example.org:80 [mixed, bidi]") &&
-	          strstr(at(5), "HS_CLIENT_REND"),
+	              6 &&
+	          strstr(at(6), "git \xe2\x86\x92 github.com:443"),
+	      "a circuit each two rows, with its relays and what it carries");
+	CHECK(strstr(at(8), "curl \xe2\x86\x92 example.org:80 [mixed, bidi]") &&
+	          strstr(at(10), "HS_CLIENT_REND"),
 	      "the marks of a text after it, and the purpose when it carries "
 	      "nothing known");
-	CHECK(find_row("bridge, relay 1 of 3") > 3 &&
-	          find_row("post-quantum entry") > 3 &&
+	CHECK(find_row("bridge, relay 1 of 3") > 6 &&
+	          find_row("post-quantum entry") > 6 &&
 	          find_row("guards usable") < 0,
 	      "the card of the relay under the cursor");
 	line("event tor on progress 100 iface wlp3s0 bridge - from profile guards "
 	     "2871/3186");
 	build();
-	CHECK(find_row("guard, relay 1 of 3") > 3 &&
-	          find_row("2871 of 3186 guards usable") > 3,
-	      "a guard says how many there are");
+	CHECK(find_row("guard, relay 1 of 3") > 6 &&
+	          find_row("guards usable") < 0,
+	      "short, the relay in one line");
+	a.w = 150;
+	build();
+	int gy = find_row("2871 of 3186 guards usable");
+	CHECK(gy > 3 && strstr(at(gy), "2871") - row > 100,
+	      "wide, its panel, where a guard says how many there are");
+	a.w = 100;
 
 	keys("j");
 	CHECK(!strcmp(a.tor.cur, "8") && a.tor.hop == 0, "j goes to the next");
@@ -236,21 +242,25 @@ int main(void) {
 	CHECK(a.sec == SEC_MENU, "Esc goes back to the menu");
 
 	static struct tormap tm;
-	tm.w = 48;
-	tm.h = 20;
+	tm.w = 192;
+	tm.h = 80;
 	buf_adds(&tm.b64, "QUJD");
 	tormap_countries(&tm, "de 24 4\nnl 23 4\nfr 22 6\nse 26 2\nus 8 7\n"
 	                      "ch 24 6\nat 25 6\n");
 	a.map = &tm;
+	a.nmap = 1;
+	a.w = 150;
+	a.h = 42;
 	keys("3");
 	answer(REQ_CIRCUITS, circuits);
 	build();
 	struct torscene_map mp = torscene_layout(&sc, &a);
-	CHECK(mp.on && mp.x == 1 && mp.y == 3 && mp.w == 43 && mp.h == 9,
-	      "the map on top, in the shape of its picture");
-	CHECK(find_row("   7     BUILT") == 13, "the circuits under it");
-	CHECK(strstr(at(4), "guard, relay 1 of 3") >= at(4) + 49,
-	      "the card on its right");
+	CHECK(mp.on && mp.x == 37 && mp.y == 6 && mp.w == 57 && mp.h == 12,
+	      "the map in its panel, in the shape of its picture");
+	CHECK(strstr(at(4), "Map") && find_row("7    BUILT") == 22,
+	      "the circuits under it");
+	CHECK(strstr(at(6), "guard, relay 1 of 3") >= at(6) + 113,
+	      "the relay on its right");
 	CHECK(sc.nim == 5, "the map, a canvas per circuit and the relay");
 	int lyr[3] = {0};
 	for (int i = 0; i < sc.nl; i++) {
@@ -265,13 +275,13 @@ int main(void) {
 	b = (struct buf){0};
 	screen_encode(&s2, &sc, &b);
 	CHECK(strstr(b.s, "\x1b_frost image 3 data QUJD\x1b\\") &&
-	          strstr(b.s, "\x1b_frost image 10 canvas 48 20\x1b\\") &&
-	          strstr(b.s, "\x1b_frost image 12 canvas 48 20\x1b\\") &&
-	          strstr(b.s, "\x1b_frost image 4 canvas 48 20\x1b\\"),
+	          strstr(b.s, "\x1b_frost image 10 canvas 192 80\x1b\\") &&
+	          strstr(b.s, "\x1b_frost image 12 canvas 192 80\x1b\\") &&
+	          strstr(b.s, "\x1b_frost image 4 canvas 192 80\x1b\\"),
 	      "they go to frost");
-	CHECK(strstr(b.s, "draw 3 0.00 0.00 43.00 9.00") &&
-	          strstr(b.s, "draw 11 0.00 0.00 43.00 9.00 alpha 70") &&
-	          strstr(b.s, "draw 10 0.00 0.00 43.00 9.00;") &&
+	CHECK(strstr(b.s, "draw 3 0.00 0.00 57.00 12.00") &&
+	          strstr(b.s, "draw 11 0.00 0.00 57.00 12.00 alpha 70") &&
+	          strstr(b.s, "draw 10 0.00 0.00 57.00 12.00;") &&
 	          strstr(b.s, "draw 4 "),
 	      "the chosen circuit whole, over the others");
 	buf_free(&b);
@@ -282,8 +292,8 @@ int main(void) {
 	CHECK(strstr(b.s, "image 4 canvas") && !strstr(b.s, "image 10 canvas") &&
 	          !strstr(b.s, "image 11 canvas") && !strstr(b.s, "image 3 "),
 	      "another circuit only moves the relay");
-	CHECK(strstr(b.s, "draw 10 0.00 0.00 43.00 9.00 alpha 70") &&
-	          strstr(b.s, "draw 11 0.00 0.00 43.00 9.00;"),
+	CHECK(strstr(b.s, "draw 10 0.00 0.00 57.00 12.00 alpha 70") &&
+	          strstr(b.s, "draw 11 0.00 0.00 57.00 12.00;"),
 	      "and the alpha");
 	buf_free(&b);
 	screen_forget(&s2);

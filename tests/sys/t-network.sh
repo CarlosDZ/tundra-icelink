@@ -27,7 +27,7 @@ tui() {
 }
 
 screen=$(tui wait 'keys 1' wait show)
-check "$(printf '%s\n' "$screen" | grep -c '^ enp8s0 cable \(─\)* 100-casa \(─\)* internet direct')" 1 \
+check "$(printf '%s\n' "$screen" | grep -c '^    enp8s0 cable \(─\)* 100 casa \(─\)* internet direct')" 1 \
 	"the cable branch reaches internet"
 check "$(printf '%s\n' "$screen" | grep -c '├ Casa Ana ')" 1 \
 	"the found networks hang from the wifi one"
@@ -62,7 +62,7 @@ check "$(grep -c '^AIRPLANE on$' "$dir/log")" 1 "w turns the radios off"
 check "$(grep -c '^STATUS$' "$dir/log")" 7 "and the status is asked again"
 
 screen=$(tui wait 'keys 1' wait 'keys %09' show)
-check "$(printf '%s\n' "$screen" | grep -c '^ docker0 bridge 172.17.0.1/16')" 1 \
+check "$(printf '%s\n' "$screen" | grep -c '^    docker0 bridge 172.17.0.1/16')" 1 \
 	"Tab shows the virtual ones from tundra-ip"
 check "$(printf '%s\n' "$screen" | grep -c '└ veth1a2b veth')" 1 \
 	"with what is joined to them"

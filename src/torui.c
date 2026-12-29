@@ -6,6 +6,8 @@
 #include "torfind.h"
 
 const char *const torui_kinds[TORUI_KINDS] = {"obfs4", "webtunnel"};
+const char *const torui_bridges[TORUI_BRIDGES] = {"obfs4", "snowflake", "meek",
+                                                  "file", "none"};
 
 static void tu_msg(struct app *a, int err, const char *s) {
 	snprintf(a->tor.msg, sizeof(a->tor.msg), "%s", s);
@@ -169,6 +171,69 @@ static void tu_moat_key(struct app *a, const struct key *k, struct acts *out) {
 	tu_text(k, v->answer, &v->alen, TORV_ANSWER);
 }
 
+int torui_bridge(const struct app *a) {
+	const struct m_tor *t = &a->m.t.tor;
+	if (!t->known || !strcmp(t->state, "off"))
+		return -1;
+	const char *b = strcmp(t->bridge, "-") ? t->bridge : "none";
+	for (int i = 0; i < TORUI_BRIDGES; i++)
+		if (!strcmp(torui_bridges[i], b))
+			return i;
+	return -1;
+}
+
+static const char *tu_iface(const struct app *a) {
+	const struct m_tor *t = &a->m.t.tor;
+	if (t->known && strcmp(t->iface, "-"))
+		return t->iface;
+	for (int i = 0; i < a->m.nif; i++)
+		if (!strcmp(a->m.ifs[i].state, "connected"))
+			return a->m.ifs[i].name;
+	return NULL;
+}
+
+static void tu_set_bridge(struct app *a, int i, struct acts *out) {
+	const char *iface = tu_iface(a);
+	char line[PROTO_LINE];
+	if (i < 0 || i >= TORUI_BRIDGES)
+		return;
+	if (!iface) {
+		tu_msg(a, 1, "no connection to put through tor");
+		return;
+	}
+	snprintf(line, sizeof(line), "TOR %s on %s", iface, torui_bridges[i]);
+	app_send(out, REQ_TOR_SET, line);
+}
+
+static void tu_bridge_key(struct app *a, const struct key *k,
+                          struct acts *out) {
+	struct torview *v = &a->tor;
+	int mv = tu_moves(k);
+	if (k->code == KEY_TAB || k->code == KEY_ESC) {
+		v->bfocus = 0;
+	} else if (mv) {
+		v->bsel += mv;
+		tu_clamp(&v->bsel, TORUI_BRIDGES);
+	} else if (k->code == KEY_ENTER) {
+		tu_set_bridge(a, v->bsel, out);
+	}
+}
+
+void torui_click(struct app *a, enum zone_kind kind, int ref,
+                 struct acts *out) {
+	struct torview *v = &a->tor;
+	if (v->step != TV_NONE || v->searching)
+		return;
+	if (kind == ZONE_OPTION && ref >= 0 && ref < TORUI_BRIDGES) {
+		v->bfocus = 1;
+		v->bsel = ref;
+		tu_set_bridge(a, ref, out);
+	} else if (kind == ZONE_NODE && ref >= 0 && ref < a->m.t.ncirc) {
+		v->bfocus = 0;
+		tu_pick(a, ref);
+	}
+}
+
 void torui_key(struct app *a, const struct key *k, struct acts *out) {
 	struct torview *v = &a->tor;
 	if (k->type == KEY_RELEASE)
@@ -179,6 +244,10 @@ void torui_key(struct app *a, const struct key *k, struct acts *out) {
 	}
 	if (v->searching) {
 		tu_search_key(a, k);
+		return;
+	}
+	if (v->bfocus) {
+		tu_bridge_key(a, k, out);
 		return;
 	}
 	const struct torstate *t = &a->m.t;
@@ -208,6 +277,10 @@ void torui_key(struct app *a, const struct key *k, struct acts *out) {
 		v->searching = 1;
 		v->slen = 0;
 		v->search[0] = '\0';
+	} else if (c == KEY_TAB) {
+		int act = torui_bridge(a);
+		v->bfocus = 1;
+		v->bsel = act >= 0 ? act : 0;
 	} else if (c == 'n') {
 		app_send(out, REQ_IDENTITY, "TOR-IDENTITY");
 	} else if (c == 'b') {

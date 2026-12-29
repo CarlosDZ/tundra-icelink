@@ -74,39 +74,47 @@ int main(void) {
 
 	start(100, 24);
 	scene_build(&sc, &a, 3000);
-	CHECK(!strcmp(at(0), " icelink \xc2\xb7 Network"), "the section on top");
-	CHECK(!strncmp(at(1), " Interfaces   Virtual", 21), "the two tabs");
-	CHECK(!strncmp(at(3),
-	               " enp8s0 cable \xe2\x94\x80\xe2\x94\x80 100-casa ! "
+	CHECK(has(SCENE_HEAD, "icelink \xc2\xb7 Network"), "the section on top");
+	CHECK(!strncmp(at(4), "   Interfaces   Virtual", 23),
+	      "the two tabs, in the panel");
+	CHECK(!strncmp(at(6),
+	               "    enp8s0 cable \xe2\x94\x80\xe2\x94\x80 100 casa ! "
 	               "\xe2\x94\x80\xe2\x94\x80 internet direct",
-	               strlen(" enp8s0 cable ── 100-casa ! ── internet direct")),
+	               strlen("    enp8s0 cable ── 100 casa ! ── internet direct")),
 	      "a cable branch to internet, with the alert");
-	CHECK(!strncmp(at(5),
-	               " wlp3s0 wifi \xe2\x94\x80\xe2\x94\x80\xe2\x94\x80 cafe ",
-	               strlen(" wlp3s0 wifi ─── cafe ")),
+	CHECK(!strncmp(at(9),
+	               "    wlp3s0 wifi \xe2\x94\x80\xe2\x94\x80\xe2\x94\x80 cafe ",
+	               strlen("    wlp3s0 wifi ─── cafe ")),
 	      "the wifi branch lines up its columns");
-	CHECK(has(6, "\xe2\x94\x9c Casa Ana   \xe2\x96\x82"),
+	CHECK(has(11, "\xe2\x94\x9c Casa Ana   \xe2\x96\x82"),
 	      "a found one hangs from it, bars in a column");
-	CHECK(has(7, "\xe2\x94\x9c Libre      ") && has(7, " open"),
+	CHECK(has(13, "\xe2\x94\x9c Libre      ") && has(13, " open"),
 	      "an open one says so");
-	CHECK(has(12, "\xe2\x94\x94 +1 more"), "the rest closes the tree");
+	CHECK(has(4, "more below") && !has(16, "\xe2\x94\x82"),
+	      "the tree stops at its panel");
 	CHECK(find_row("Old") < 0, "the seventh is not shown");
-	CHECK(has(4, "enp8s0") && has(5, "cable, connected") &&
-	          has(6, "d disconnect"),
-	      "the card of the cursor, with its keys");
+	CHECK(has(18, "enp8s0") && has(18, "d disconnect") &&
+	          has(20, "cable, connected"),
+	      "the card of the cursor below, with its keys");
 	CHECK(has(23, "hjkl move"), "the keys of the section below");
 
-	const struct layer *cards = layer(LAYER_CARDS), *card = layer(LAYER_CARD);
-	CHECK(cards && cards->row == 3 && cards->col == 0 && cards->n == 13,
-	      "a small card for every node in one layer");
-	CHECK(card && !card->above && card->n == 1, "the big card is a layer");
+	const struct layer *tree = layer(LAYER_TREE), *cards = layer(LAYER_CARDS),
+	                   *card = layer(LAYER_CARD);
+	CHECK(tree && tree->row == SCENE_SUB &&
+	          !strcmp(sc.s[tree->first].line, "focus"),
+	      "the tree is a panel, with the focus");
+	CHECK(cards && cards->row == 6 && cards->col == 0 && cards->n == 9,
+	      "a small card for every node in sight in one layer");
+	CHECK(card && !card->above && card->row == 17 &&
+	          !strcmp(sc.s[card->first].line, "border"),
+	      "the card is a panel below");
 	CHECK(cards && !strcmp(sc.s[cards->first].line, "focus") &&
 	          !strcmp(sc.s[cards->first + 1].line, "border"),
 	      "the cursor has the focus");
 
-	const struct zone *z = scene_zone(&sc, 3, 3);
+	const struct zone *z = scene_zone(&sc, 5, 6);
 	CHECK(z && z->kind == ZONE_NODE && z->ref == 0, "a node is a zone");
-	z = scene_zone(&sc, 16, 1);
+	z = scene_zone(&sc, 17, 4);
 	CHECK(z && z->kind == ZONE_TAB && z->ref == 1, "a tab is a zone");
 	z = scene_zone(&sc, card->col + 2, card->row + 1);
 	CHECK(z && z->kind == ZONE_NONE, "the card takes its clicks");
@@ -120,13 +128,14 @@ int main(void) {
 	a.net.nscanning = 1;
 	snprintf(a.net.scanning[0], MODEL_NAME, "wlp3s0");
 	scene_build(&sc, &a, 3000);
-	CHECK(has(5, "wlp3s0 wifi, searching") && find_row("  searching") >= 0,
+	CHECK(has(9, "wlp3s0 wifi, searching") &&
+	          find_row("connected \xc2\xb7 searching") >= 0,
 	      "while it searches, its card says so");
 	a.net.nscanning = 0;
 
 	snprintf(a.m.ifs[1].radio, sizeof(a.m.ifs[1].radio), "airplane");
 	scene_build(&sc, &a, 3000);
-	CHECK(has(5, "wlp3s0 wifi, airplane") && find_row("radio airplane") >= 0 &&
+	CHECK(has(9, "wlp3s0 wifi, airplane") && find_row("radio airplane") >= 0 &&
 	          find_row("w airplane") >= 0,
 	      "the airplane mode is on its card");
 	snprintf(a.m.ifs[1].radio, sizeof(a.m.ifs[1].radio), "on");
@@ -146,14 +155,16 @@ int main(void) {
 	key('b');
 	scene_build(&sc, &a, 3000);
 	r = find_row("password");
-	CHECK(r == 10 && has(r, "password \xe2\x97\x8f\xe2\x97\x8f") &&
+	CHECK(r == 11 && has(r, "password \xe2\x97\x8f\xe2\x97\x8f") &&
 	          !has(r, "ab"),
 	      "the field is beside its network, a dot each");
-	CHECK(layer(LAYER_FIELD) && !layer(LAYER_CARD), "it replaces the card");
+	CHECK(layer(LAYER_FIELD) &&
+	          !strcmp(sc.s[layer(LAYER_TREE)->first].line, "border"),
+	      "it takes the focus");
 	CHECK(has(23, "hold Ctrl+R show"), "and says its keys");
 	a.net.field.show = 1;
 	scene_build(&sc, &a, 3000);
-	CHECK(has(10, "password ab"), "Ctrl+R held shows it");
+	CHECK(has(11, "password ab"), "Ctrl+R held shows it");
 	key(KEY_ESC);
 
 	a.net.msg_err = 1;
@@ -167,14 +178,31 @@ int main(void) {
 	start(50, 24);
 	snprintf(a.net.cur, sizeof(a.net.cur), "f:wlp3s0:Libre");
 	scene_build(&sc, &a, 3000);
-	CHECK(has(9, "  Libre") && has(10, "bssid 02:00:00:00:06:00"),
-	      "a narrow window puts the card below");
+	CHECK(has(17, "  Libre") && has(19, "bssid 02:00:00:00:06:00") &&
+	          has(20, "signal -52 dBm"),
+	      "a narrow window puts the card below, in lines");
+
+	start(140, 24);
+	scene_build(&sc, &a, 3000);
+	card = layer(LAYER_CARD);
+	r = find_row("cable, connected");
+	CHECK(card && card->row == SCENE_SUB && card->col > 80 && r >= 0 &&
+	          strstr(at(r), "cable, connected") - row > 80,
+	      "a wide window puts the card on the right");
+
+	start(100, 16);
+	scene_build(&sc, &a, 3000);
+	card = layer(LAYER_CARD);
+	CHECK(card && !strcmp(sc.s[card->first].line, "focus") &&
+	          card->row == 6 && card->col > 50 &&
+	          find_row("cable, connected") == 8,
+	      "a short one floats it by its node");
 
 	start(100, 10);
 	snprintf(a.net.cur, sizeof(a.net.cur), "m:wlp3s0");
 	scene_build(&sc, &a, 3000);
-	CHECK(find_row("+1 more") >= 3 && find_row("+1 more") < 8 &&
-	          has(1, "more above"),
+	CHECK(find_row("+1 more") >= 6 && find_row("+1 more") < 8 &&
+	          has(4, "more above"),
 	      "a long map follows the cursor");
 
 	start(100, 24);
@@ -186,13 +214,13 @@ int main(void) {
 	       "veth by docker (deduced)\n");
 	app_ip(&a, IP_ADDRS, "docker0:\n\t172.17.0.1/16 global\n");
 	scene_build(&sc, &a, 3000);
-	CHECK(has(3, "docker0 bridge 172.17.0.1/16"), "a virtual one, its address");
-	CHECK(has(4, "\xe2\x94\x94 veth1 veth"), "what is joined to it hangs");
+	CHECK(has(6, "docker0 bridge 172.17.0.1/16"), "a virtual one, its address");
+	CHECK(has(8, "\xe2\x94\x94 veth1 veth"), "what is joined to it hangs");
 	CHECK(find_row("made by docker (deduced)") >= 0,
 	      "its card says who made it");
 	a.net.nvirt = 0;
 	scene_build(&sc, &a, 3000);
-	CHECK(has(3, "no virtual interfaces"), "none, it says so");
+	CHECK(has(6, "no virtual interfaces"), "none, it says so");
 
 	start(100, 24);
 	struct acts out = {0};
@@ -224,7 +252,8 @@ int main(void) {
 	r = find_row("wlp3s0 wifi, searching");
 	CHECK(
 	    r >= 0 &&
-	        has(r, "Cafe (safe) \xe2\x96\x82\xe2\x96\x84\xe2\x96\x86 [mixed]"),
+	        has(r, "Cafe (safe) \xe2\x96\x82\xe2\x96\x84\xe2\x96\x86"
+	               "\xe2\x96\x88 [mixed]"),
 	    "the safe name, the bars of the state and the marks");
 	int col = 0;
 	while (col < sc.w && sc.cells[r * sc.w + col].ch[0] != '[')

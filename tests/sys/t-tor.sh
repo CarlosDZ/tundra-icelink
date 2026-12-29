@@ -24,7 +24,7 @@ il() {
 	ICELINK_NETD=$sock build/test/icelink "$@" 2>"$dir/err"
 }
 tui() {
-	printf '%s\n' "$@" | ICELINK_NETD=$sock ICELINK_HEADLESS=100x24 \
+	printf '%s\n' "$@" | ICELINK_NETD=$sock ICELINK_HEADLESS=${size:-100x24} \
 		ICELINK_SHARE=$PWD/build/share \
 		ICELINK_IP=$PWD/tests/tools/fake-ip.sh build/test/icelink
 }
@@ -86,16 +86,17 @@ exec 3>&-
 
 : >"$dir/log"
 screen=$(tui wait 'keys 1' wait show)
-check "$(printf '%s\n' "$screen" | grep -c '^ wlp3s0 wifi \(─\)* cafe \(─\)* Tor 45% \(─\)* internet by tor')" 1 \
+check "$(printf '%s\n' "$screen" | grep -c '^    wlp3s0 wifi \(─\)* cafe \(─\)* Tor 45% \(─\)* internet by tor')" 1 \
 	"Network shows Tor on its branch"
 tui wait 'keys 1' wait 'keys jl' 'keys t' wait >/dev/null
 check "$(sent 'TOR wlp3s0 off')" 1 "t takes it off"
 
 screen=$(tui wait 'keys 3' wait show)
-check "$(printf '%s\n' "$screen" | grep -c '^   7 *BUILT *de alpha ─ nl beta ─ ?? gamma *git → github.com:443')" 1 \
+check "$(printf '%s\n' "$screen" | grep -c ' 7 *BUILT *de alpha ─ nl beta ─ ?? gamma *git → github.com:443')" 1 \
 	"Tor shows its circuits"
-check "$(printf '%s\n' "$screen" | grep -c '^at 1 3 frost layer 26 below; draw 3 0.00 0.00 43.00 9.00$')" 1 \
-	"over the installed map"
+screen=$(size=150x42 tui wait 'keys 3' wait show)
+check "$(printf '%s\n' "$screen" | grep -c '^at 37 6 frost layer 26 below; draw 3 0.00 0.00 57.00 12.00$')" 1 \
+	"wide, over the installed map"
 : >"$dir/log"
 screen=$(tui wait 'keys 3' wait 'keys n' wait show)
 check "$(sent TOR-IDENTITY):$(printf '%s\n' "$screen" | grep -c '^ new identity in 7 s')" "1:1" \

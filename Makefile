@@ -48,11 +48,15 @@ OBJS = $(SRCS:src/%.c=$(BUILD)/%.o)
 DEPS = $(OBJS:.o=.d)
 
 SHARE = $(BUILD)/share
-DATA = $(SHARE)/worldmap.toa $(SHARE)/countries
+DATA = $(SHARE)/worldmap.toa $(SHARE)/worldmap-small.toa $(SHARE)/countries
 
 all: $(TARGET) $(DATA)
 
 $(SHARE)/worldmap.toa: data/worldmap.toas data/worldmap.png
+	@mkdir -p $(dir $@)
+	$(TOA) build $< -o $@
+
+$(SHARE)/worldmap-small.toa: data/worldmap-small.toas data/worldmap-small.png
 	@mkdir -p $(dir $@)
 	$(TOA) build $< -o $@
 
@@ -122,6 +126,7 @@ DESTDIR ?=
 install: $(TARGET) $(DATA)
 	install -Dm755 $(TARGET) $(DESTDIR)$(PREFIX)/bin/$(TARGET)
 	install -Dm644 $(SHARE)/worldmap.toa $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/worldmap.toa
+	install -Dm644 $(SHARE)/worldmap-small.toa $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/worldmap-small.toa
 	install -Dm644 $(SHARE)/countries $(DESTDIR)$(TUNDRA_ICELINK_SHARE)/countries
 	install -Dm644 -t $(DESTDIR)$(PREFIX)/share/tundra/tome data/tomes/*.tome
 	install -Dm644 LICENSE $(DESTDIR)$(PREFIX)/share/licenses/tundra-icelink/LICENSE

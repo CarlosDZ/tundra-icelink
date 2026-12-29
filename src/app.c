@@ -6,6 +6,7 @@
 #include "icewall.h"
 #include "network.h"
 #include "profiles.h"
+#include "text.h"
 #include "torui.h"
 
 void app_init(struct app *a, int w, int h) {
@@ -44,6 +45,9 @@ void app_online(struct app *a, struct acts *out) {
 	send(out, REQ_OTHER, "SUBSCRIBE");
 	send(out, REQ_ALERTS, "ALERTS");
 	send(out, REQ_STATUS, "STATUS");
+	send(out, REQ_PROFILES, "PROFILES");
+	send(out, REQ_TOR, "TOR");
+	send(out, REQ_RULES, "RULES");
 }
 
 void app_offline(struct app *a) { model_offline(&a->m); }
@@ -114,12 +118,26 @@ void app_key(struct app *a, const struct key *k, int64_t now,
 
 void app_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
                struct acts *out) {
+	if (kind == ZONE_KEY) {
+		char text[5] = "";
+		struct key k = {.code = (uint32_t)ref & 0xffffff,
+		                .mods = (unsigned)ref >> 24,
+		                .type = KEY_PRESS};
+		if (k.code >= 0x20 && k.code < KEY_ENTER && !k.mods) {
+			k.len = utf8_encode(k.code, text);
+			k.text = text;
+		}
+		app_key(a, &k, now, out);
+		return;
+	}
 	if (a->sec == SEC_MENU && kind == ZONE_BUTTON && ref >= 0 && ref < BUTTONS)
 		open_section(a, ref, now, out);
 	else if (a->sec == SEC_NETWORK)
 		network_click(a, kind, ref, now, out);
 	else if (a->sec == SEC_PROFILES)
 		profiles_click(a, kind, ref, now, out);
+	else if (a->sec == SEC_TOR)
+		torui_click(a, kind, ref, out);
 	else if (a->sec == SEC_ICEWALL)
 		icewall_click(a, kind, ref, out);
 }

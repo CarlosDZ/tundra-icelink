@@ -37,7 +37,18 @@ struct acts {
 	int n;
 };
 
-enum zone_kind { ZONE_NONE, ZONE_BUTTON, ZONE_NODE, ZONE_TAB };
+enum zone_kind {
+	ZONE_NONE,
+	ZONE_BUTTON,
+	ZONE_NODE,
+	ZONE_TAB,
+	ZONE_KEY,
+	ZONE_REVEAL,
+	ZONE_OPTION,
+	ZONE_TOGGLE
+};
+
+#define ZONE_KEY_REF(code, mods) ((int)((uint32_t)(code) | (uint32_t)(mods) << 24))
 
 struct field {
 	int on, show, len;
@@ -67,6 +78,7 @@ struct app {
 	char goto_profile[MODEL_NAME];
 	int sudo_busy, sudo_for, askpass;
 	const struct tormap *map;
+	int nmap;
 };
 
 void app_init(struct app *a, int w, int h);

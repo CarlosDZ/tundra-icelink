@@ -26,16 +26,8 @@ void netmap_name(const char *enc, char *out, size_t size) {
 	out[n] = '\0';
 }
 
-const char *netmap_bars_n(int n) {
-	static const char *const bars[] = {
-	    "\xe2\x96\x81", "\xe2\x96\x82", "\xe2\x96\x82\xe2\x96\x84",
-	    "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86",
-	    "\xe2\x96\x82\xe2\x96\x84\xe2\x96\x86\xe2\x96\x88"};
-	return bars[n < 0 ? 0 : n > 4 ? 4 : n];
-}
-
-const char *netmap_bars(int dbm) {
-	return netmap_bars_n(dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -75 ? 2 : 1);
+int netmap_level(int dbm) {
+	return dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -75 ? 2 : 1;
 }
 
 void netmap_marks(const char *marks, char *out, size_t size) {
@@ -121,6 +113,7 @@ static struct node *nm_add(struct netmap *map, enum node_kind kind, int ifi,
 	n->x = x;
 	n->row = map->nrows;
 	n->y = map->height;
+	n->bars = -1;
 	snprintf(n->key, sizeof(n->key), "%s", key);
 	if (!map->len[map->nrows]++)
 		map->first[map->nrows] = map->nn;
@@ -131,12 +124,16 @@ static struct node *nm_add(struct netmap *map, enum node_kind kind, int ifi,
 static void nm_end_row(struct netmap *map, int gap) {
 	if (map->nrows < NETMAP_ROWS && map->len[map->nrows]) {
 		map->nrows++;
-		map->height += 1 + gap;
+		map->height += 2 + gap;
 	}
 }
 
 static int nm_width(const struct node *n) {
 	int w = text_width(n->label, strlen(n->label)) + n->pad;
+	if (n->num[0])
+		w += text_width(n->num, strlen(n->num)) + 1;
+	if (n->bars >= 0)
+		w += 1 + NETMAP_BARS;
 	if (n->info[0])
 		w += 1 + text_width(n->info, strlen(n->info));
 	if (n->marks[0])
@@ -221,15 +218,22 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 				netmap_marks(f->ssid_marks, n->marks, sizeof(n->marks));
 				int dbm = f->signal ? f->signal : nm_net_signal(m, f);
 				if (f->bars >= 0)
-					snprintf(n->info, sizeof(n->info), "%s",
-					         netmap_bars_n(f->bars));
+					n->bars = f->bars;
 				else if (dbm)
-					snprintf(n->info, sizeof(n->info), "%s", netmap_bars(dbm));
+					n->bars = netmap_level(dbm);
 			} else {
-				snprintf(n->label, sizeof(n->label), "%s", f->profile);
+				size_t d = strspn(f->profile, "0123456789");
+				int numbered = d > 0 && d < sizeof(n->num) &&
+				               f->profile[d] == '-' && f->profile[d + 1];
+				snprintf(n->num, sizeof(n->num), "%.*s", numbered ? (int)d : 0,
+				         f->profile);
+				snprintf(n->label, sizeof(n->label), "%s",
+				         numbered ? f->profile + d + 1 : f->profile);
 			}
-			if (!up)
+			if (!up) {
+				n->bars = -1;
 				snprintf(n->info, sizeof(n->info), "%s", f->state);
+			}
 			n->alert = model_alerted(m, f->name, NULL);
 		}
 		int tor = up && netmap_tor(m, f->name);
@@ -269,8 +273,9 @@ static void nm_build_ifaces(const struct netmap_in *in, struct netmap *map) {
 			else
 				snprintf(n->label, sizeof(n->label), "hidden");
 			netmap_marks(x->ssid_marks, n->marks, sizeof(n->marks));
-			snprintf(n->info, sizeof(n->info), "%s%s", netmap_bars(x->signal),
-			         strcmp(x->security, "open") ? "" : " open");
+			n->bars = netmap_level(x->signal);
+			if (!strcmp(x->security, "open"))
+				snprintf(n->info, sizeof(n->info), "open");
 			n->last = k == shown - 1 && shown == nf;
 			nm_end_row(map, n->last);
 		}

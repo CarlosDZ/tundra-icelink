@@ -61,6 +61,18 @@ int tormap_point(const struct tormap *m, const char *cc, int *x, int *y) {
 	return -1;
 }
 
+void tormap_scale(struct tormap *m, const struct tormap *base) {
+	m->ncc = 0;
+	for (int i = 0; i < base->ncc; i++) {
+		struct tormap_cc *c = &m->cc[m->ncc++];
+		*c = base->cc[i];
+		c->x = (short)(base->cc[i].x * m->w / base->w);
+		c->y = (short)(base->cc[i].y * m->h / base->h);
+	}
+}
+
+int tormap_rows(const struct tormap *m) { return m->h * 3 / 20; }
+
 static void tm_set(unsigned char *pix, int w, int h, int x, int y,
                    unsigned char v) {
 	if (x >= 0 && y >= 0 && x < w && y < h && pix[y * w + x] < v)

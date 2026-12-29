@@ -279,6 +279,10 @@ void network_key(struct app *a, const struct key *k, int64_t now,
 
 void network_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
                    struct acts *out) {
+	if (kind == ZONE_REVEAL && a->net.field.on) {
+		a->net.field.show = !a->net.field.show;
+		return;
+	}
 	if (a->net.field.on)
 		return;
 	if (kind == ZONE_TAB) {

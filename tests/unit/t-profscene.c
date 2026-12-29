@@ -90,55 +90,95 @@ int main(void) {
 	answer(REQ_BASE, pf_bases);
 	answer(REQ_KEYS, pf_keys);
 	build();
-	CHECK(!strcmp(at(0), " icelink \xc2\xb7 Profiles"), "the section on top");
-	CHECK(has(1, "profile") && has(1, "interface") && has(1, "network"),
-	      "the column names");
-	CHECK(!strncmp(at(3), " \xe2\x97\x8f 100-casa", 13) && has(3, "enp8s0"),
-	      "the active one has its dot");
-	CHECK(has(5, "510-ana") && has(5, "Casa Ana"), "names decoded");
-	CHECK(!strncmp(at(6), " ! roto", 7) &&
-	          has(6, "dns: line 6: invalid dns: x"),
+	CHECK(has(SCENE_HEAD, "icelink \xc2\xb7 Profiles"), "the section on top");
+	CHECK(has(6, "profile") && has(6, "interface") && has(6, "network"),
+	      "short, the column names");
+	CHECK(!strncmp(at(7), "    \xe2\x97\x8f 100 casa", 16) && has(7, "enp8s0"),
+	      "the active one has its dot, its number apart");
+	CHECK(has(9, "510 ana") && has(9, "Casa Ana"), "names decoded");
+	CHECK(!strncmp(at(10), "    !     roto", 14) &&
+	          has(10, "dns: line 6: invalid dns: x"),
 	      "a broken one says why, with !");
-	CHECK(has(8, "interfaces root") && has(8, "enp8s0") && has(9, "wlp3s0") &&
-	          has(9, "random"),
-	      "the bases after a gap, marked root");
-	CHECK(!strncmp(at(10), " ! interfaces root", 18) && has(10, "enp9s0") &&
-	          has(10, "metric: line 2: invalid metric: x"),
+	CHECK(has(16, "Interfaces") && has(18, "enp8s0") && has(18, "root") &&
+	          has(19, "wlp3s0") && has(19, "random"),
+	      "the bases in their panel, marked root");
+	CHECK(has(20, "!") && has(20, "enp9s0") &&
+	          has(20, "metric: line 2: invalid metric: x"),
 	      "a broken base says why");
 	const struct layer *cur = layer(LAYER_PROF_CUR);
-	CHECK(cur && cur->row == 3, "the cursor is a frost layer on its row");
+	CHECK(cur && cur->n == 1 && sc.s[cur->first].y / 100 - cur->row == 7,
+	      "the cursor is a bar on its row");
 	CHECK(has(23, "Enter edit") && has(23, "x delete"), "the keys below");
-	const struct zone *z = scene_zone(&sc, 40, 5);
+	const struct zone *z = scene_zone(&sc, 40, 9);
 	CHECK(z && z->kind == ZONE_NODE && z->ref == 2, "each row is a zone");
 
 	keys("j");
 	keys("r");
 	build();
 	int fy = find_row("name cafe");
-	CHECK(fy >= 3 && fy <= 5 && layer(LAYER_PROF_BOX),
+	CHECK(fy >= 7 && fy <= 9 && layer(LAYER_PROF_BOX),
 	      "r opens its field in a box by the row");
 	keys("\x1b");
+
+	a.w = 100;
+	a.h = 40;
+	build();
+	int py = find_row("100 casa"), by = find_row("roto");
+	CHECK(py >= 0 && has(py, "connected") && has(py, "enp8s0") &&
+	          has(by, "broken") && find_row("510 ana") == py + 4,
+	      "with room, a row each two lines, its state first");
+	CHECK(has(find_row("500 cafe"), "tor") &&
+	          has(find_row("500 cafe"), "random"),
+	      "tor and the mac as tags");
+	int rr = find_row("root");
+	CHECK(rr >= 0 && has(rr, "enp8s0") &&
+	          strstr(at(rr), "root") < strstr(at(rr), "enp8s0"),
+	      "a base says root first");
+	CHECK(find_row("wlp3s0 \xc2\xb7 cafe \xc2\xb7 autoconnect yes") >= 0 &&
+	          find_row("r rename") >= 0,
+	      "the card of the cursor below, with its keys");
+	a.w = 140;
+	build();
+	int ky = find_row("autoconnect");
+	CHECK(ky >= 0 && strstr(at(ky), "autoconnect") - row > 80 &&
+	          find_row("now") >= 0 && find_row("10.80.0.119/24") >= 0,
+	      "wide, the card on the right, with what it has now");
+	a.w = 100;
+	a.h = 24;
 
 	keys("\r");
 	answer(REQ_KEYS, pf_keys);
 	answer(REQ_PROFILE, pf_cafe);
 	build();
-	CHECK(has(1, "500-cafe") && !has(1, "changed"), "the editor names it");
+	CHECK(has(4, "cafe  500") && !has(4, "changed"),
+	      "the editor names it, its number apart");
 	int ry = find_row("passphrase");
 	CHECK(ry > 0 && has(ry, "set"), "a kept passphrase only says it is set");
-	CHECK(find_row("+ add a key") > 0, "the row to add a key");
-	CHECK(has(23, "Ctrl+S save"), "the editor keys below");
+	CHECK(has(23, "Ctrl+S save") && find_row("Ctrl+S save") < 23,
+	      "the editor keys below, and its buttons");
 
 	to_row("security");
-	keys("\r");
 	build();
-	int oy = find_row("> wpa3");
-	CHECK(oy > 0 && find_row("unset") == oy + 3 && layer(LAYER_PROF_BOX),
-	      "a list of its values, and unset");
-	keys("\r");
+	int sy = find_row("security");
+	int sx = (int)(strstr(at(sy), "wpa3") - row);
+	z = scene_zone(&sc, sx, sy);
+	CHECK(has(sy, "wpa3   wpa2   open   unset") &&
+	          sc.cells[sy * sc.w + sx + 7].attr & A_BOLD &&
+	          z && z->kind == ZONE_OPTION &&
+	          z->ref == a.prof.d.row * PROF_OPTIONS,
+	      "its values in a row, the chosen one marked");
+	keys("h");
 	build();
-	CHECK(has(1, "changed") && has(find_row("security"), "wpa3"),
+	CHECK(has(4, "changed") && sc.cells[sy * sc.w + sx].attr & A_BOLD,
 	      "the draft shows its change");
+
+	struct erow er[MODEL_KEYS + 1];
+	int ne = profiles_erows(&a, er, MODEL_KEYS + 1);
+	a.prof.d.row = ne - 1;
+	build();
+	int ay = find_row("+ add");
+	CHECK(ay > 0 && has(ay, "gateway"), "the row to add a key, with them");
+	to_row("security");
 
 	to_row("passphrase");
 	keys("\r");
@@ -161,13 +201,29 @@ int main(void) {
 	ry = find_row("security");
 	CHECK(has(ry, "wpa3 needs a passphrase of 8"), "the error by its row");
 
+	a.w = 140;
+	a.h = 40;
+	build();
+	int iy = find_row("Interface wlp3s0");
+	CHECK(iy >= 0 && strstr(at(iy), "Interface wlp3s0") - row > 80 &&
+	          find_row("metric") >= 0,
+	      "wide, the base it takes from on the right");
+	CHECK(find_row("passphrase") >= 0 &&
+	          find_row("it never leaves tundra-networkd") >= 0,
+	      "and below, what the row is for");
+	a.w = 100;
+	a.h = 24;
+
 	keys("\x1b");
 	keys("\x1b");
 	a.prof.cur[0] = '\0';
 	a.prof.row = 4;
 	keys("\r");
 	build();
-	CHECK(has(1, "base of enp8s0 root"), "a base says it needs root");
+	CHECK(has(4, "Interface enp8s0") && has(4, "root"),
+	      "a base says it needs root");
+	CHECK(find_row("the route with the lowest metric wins") > 0,
+	      "with room, what its row is for");
 
 	answer(REQ_FINGERPRINT,
 	       (const char *const[]){"fingerprint 02:00:00:00:01:00", "OK", NULL});

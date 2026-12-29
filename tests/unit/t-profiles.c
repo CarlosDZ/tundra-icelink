@@ -130,16 +130,25 @@ int main(void) {
 	      "a row per key it has, the required ones and one to add");
 
 	to_row("security");
-	keys("\r");
-	CHECK(a.prof.d.mode == EM_CHOOSE, "a key with values opens its list");
-	keys("j\r");
+	keys("l");
+	CHECK(!strcmp(profiles_value(&a.prof.d, "security"), "open") &&
+	          profiles_dirty(&a.prof.d),
+	      "l takes the next value");
+	keys("h");
 	CHECK(!strcmp(profiles_value(&a.prof.d, "security"), "wpa2") &&
 	          !profiles_dirty(&a.prof.d),
 	      "the same value is no change");
-	keys("\r\r");
+	keys("hh");
 	CHECK(!strcmp(profiles_value(&a.prof.d, "security"), "wpa3") &&
 	          profiles_dirty(&a.prof.d),
-	      "another one is");
+	      "another one is, and h stops at the first");
+	keys("\r\r\r");
+	CHECK(!strcmp(profiles_value(&a.prof.d, "security"), "-") &&
+	          a.prof.d.mode == EM_NONE,
+	      "Enter steps a key without free text");
+	keys("\r");
+	CHECK(!strcmp(profiles_value(&a.prof.d, "security"), "wpa3"),
+	      "and goes round");
 	keys("\x1b");
 	CHECK(a.prof.d.on && a.prof.d.warned && a.prof.msg_err,
 	      "Esc with changes warns");
@@ -149,9 +158,9 @@ int main(void) {
 	keys("\r");
 	answer(REQ_PROFILE, pf_cafe);
 	to_row("dns");
-	keys("\rj\r");
+	keys("\r");
 	CHECK(a.prof.d.mode == EM_TEXT && a.prof.d.len == 0,
-	      "other opens the text of the row");
+	      "Enter writes a key with free text");
 	keys("9.9.9.9,1.1.1.1\r");
 	CHECK(!strcmp(profiles_value(&a.prof.d, "dns"), "9.9.9.9,1.1.1.1"),
 	      "and sets it");
@@ -165,12 +174,13 @@ int main(void) {
 	CHECK(a.prof.d.pass_set && !a.prof.d.show && a.prof.d.passlen == 11,
 	      "Enter keeps it");
 	to_row("+");
+	keys("ll");
+	CHECK(a.prof.d.choice == 2 && row_of("tor") < 0,
+	      "a missing key is chosen in its row");
 	keys("\r");
-	CHECK(a.prof.d.mode == EM_ADD, "a missing key is chosen from a list");
-	keys("jj\r");
 	CHECK(row_of("tor") >= 0 && a.prof.d.mode == EM_NONE, "and gets its row");
 	to_row("tor");
-	keys("\r\r");
+	keys("\r");
 	CHECK(!strcmp(profiles_value(&a.prof.d, "tor"), "on"), "then its value");
 
 	keys("\x13");
@@ -198,14 +208,13 @@ int main(void) {
 	      "without changes nothing is sent");
 
 	to_row("+");
-	keys("\r");
 	char opts[PROF_OPTIONS][MODEL_VALUE];
 	struct erow er[MODEL_KEYS + 1];
 	int ne = profiles_erows(&a, er, MODEL_KEYS + 1);
 	int no = profiles_options(&a, &er[ne - 1], opts, PROF_OPTIONS);
 	CHECK(no == 5 && !strcmp(opts[4], "fingerprint"),
 	      "the missing keys are offered");
-	keys("jjjj\r");
+	keys("llll\r");
 	to_row("fingerprint");
 	keys("\r");
 	CHECK(sent("FINGERPRINT wlp3s0") && out.a[0].req == REQ_FINGERPRINT,
@@ -242,7 +251,7 @@ int main(void) {
 	          !strcmp(profiles_value(&a.prof.d, "dns"), "x"),
 	      "with what it read, a broken one is edited, the error on its row");
 	to_row("dns");
-	keys("\rj\r");
+	keys("\r");
 	keys("9.9.9.9\r\x13");
 	x = find("PROFILE-SET");
 	CHECK(x &&
@@ -381,7 +390,7 @@ int main(void) {
 	          row_of("interface") < 0 && row_of("wifi") >= 0,
 	      "a base is edited with the keys of interfaces");
 	to_row("mac");
-	keys("\rjj\r\x13");
+	keys("l\x13");
 	CHECK(
 	    !find("base") && !a.sudo_busy && a.prof.msg_err &&
 	        !strcmp(a.prof.msg,

@@ -96,12 +96,15 @@ int main(void) {
 
 	a.m.online = 0;
 	scene_build(&sc, &a, 0);
-	CHECK(row_has(0, "tundra-networkd does not answer"),
+	CHECK(row_has(SCENE_HEAD, "tundra-networkd does not answer"),
 	      "offline is said on top");
 
 	a.sec = SEC_TOR;
 	scene_build(&sc, &a, 0);
-	CHECK(row_has(0, "icelink \xc2\xb7 Tor") && sc.nl == 0 &&
+	int menu = 0;
+	for (int i = 0; i < sc.nl; i++)
+		menu += sc.l[i].id >= 1 && sc.l[i].id <= BUTTONS;
+	CHECK(row_has(SCENE_HEAD, "icelink \xc2\xb7 Tor") && !menu &&
 	          row_has(sc.h - 1, "Esc menu"),
 	      "a section names itself and drops the menu");
 
@@ -115,7 +118,7 @@ int main(void) {
 	scene_build(&sc, &a, 0);
 	struct box b[BUTTONS];
 	scene_menu_layout(200, 60, b);
-	CHECK(b[0].w == 28 && b[0].h == 11 && b[1].x - b[0].x == 30 &&
+	CHECK(b[0].w == 56 && b[0].h == 17 && b[1].x - b[0].x == 58 &&
 	          b[0].x + b[1].x + b[1].w == 200,
 	      "on a big window the buttons keep their size, centred");
 

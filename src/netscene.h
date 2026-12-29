@@ -4,15 +4,20 @@
 #include "scene.h"
 
 #define NETSCENE_TOP 3
+#define NETSCENE_DX 3
+#define NETSCENE_STRIP 3
 #define CARD_LINES 12
 #define CARD_TEXT 96
 
-enum { LAYER_CARDS = 10, LAYER_CARD, LAYER_FIELD };
+enum { LAYER_TREE = 9, LAYER_CARDS, LAYER_CARD, LAYER_FIELD };
+
+#define CARD_ACTS 6
 
 struct card {
 	char line[CARD_LINES][CARD_TEXT];
-	int n;
+	int n, nact;
 	unsigned warn;
+	struct button act[CARD_ACTS];
 };
 
 int netscene_channel(int freq);

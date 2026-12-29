@@ -88,10 +88,14 @@ int main(void) {
 	struct acts out = {.n = 0};
 	app_init(&a, 80, 24);
 	app_online(&a, &out);
-	CHECK(out.n == 3 && !strcmp(out.a[0].line, "SUBSCRIBE") &&
+	CHECK(out.n == 6 && !strcmp(out.a[0].line, "SUBSCRIBE") &&
 	          !strcmp(out.a[1].line, "ALERTS") && out.a[1].req == REQ_ALERTS &&
 	          !strcmp(out.a[2].line, "STATUS") && out.a[2].req == REQ_STATUS,
 	      "online, it subscribes and asks for alerts and status");
+	CHECK(!strcmp(out.a[3].line, "PROFILES") && out.a[3].req == REQ_PROFILES &&
+	          !strcmp(out.a[4].line, "TOR") && out.a[4].req == REQ_TOR &&
+	          !strcmp(out.a[5].line, "RULES") && out.a[5].req == REQ_RULES,
+	      "and what the menu sums up");
 	out.n = 0;
 	app_line(&a, "event connected enp8s0 casa address 10.0.0.2/24", 0, &out);
 	CHECK(out.n == 1 && !strcmp(out.a[0].line, "STATUS"),
