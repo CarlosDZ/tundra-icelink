@@ -6,6 +6,7 @@
 #define PROF_ROWS (MODEL_PROFILES + MODEL_BASES)
 #define OPT_OTHER "other\xe2\x80\xa6"
 #define OPT_UNSET "unset"
+#define OPT_PRIVATE "private"
 
 enum prow_kind { PR_PROFILE, PR_BASE };
 
@@ -40,6 +41,7 @@ const char *profiles_value(const struct draft *d, const char *key);
 int profiles_choice(const struct app *a, const struct erow *r,
                     char (*opts)[MODEL_VALUE], int n);
 int profiles_binary(const struct m_key *k);
+int profiles_listed(const struct erow *r);
 int profiles_binary_on(const struct m_key *k, const char *value);
 int profiles_dirty(const struct draft *d);
 int profiles_active(const struct model *m, const char *name);

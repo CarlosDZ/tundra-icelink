@@ -65,12 +65,68 @@ int main(void) {
 	const struct m_iface *e = model_iface(&m, "eth0");
 	CHECK(e && e->bars == 4 && e->up == -1 && e->lease == 30 && !e->signal &&
 	          !e->scanning && !strcmp(e->dns, "-") &&
-	          !strcmp(e->gateway, "10.0.0.1") && !strcmp(e->ssid_safe, "-"),
+	          !strcmp(e->gateway, "10.0.0.1") && !strcmp(e->ssid_safe, "-") &&
+	          !strcmp(e->mac_device, "-") && !strcmp(e->base_mac_device, "-"),
 	      "the fields of the state, - when there is none");
 	CHECK(model_line(&m, "event state eth0 configuring") ==
 	              MODEL_STATUS_STALE &&
 	          !strcmp(e->state, "configuring"),
 	      "a state event changes it and asks the rest");
+
+	model_sent(&m, REQ_STATUS);
+	model_line(&m, "iface wlp3s0 state connected profile cafe address - "
+	               "trusted no override - alert - ssid - bssid - radio on "
+	               "kind wifi mac 3c:22:fb:01:02:03 mac-kind random mac-vendor "
+	               "apple base-tor - base-mac random base-mac-vendor private "
+	               "ssid-safe - ssid-marks - mac-device phone base-mac-device "
+	               "watch");
+	model_line(&m, "OK");
+	e = model_iface(&m, "wlp3s0");
+	CHECK(e && !strcmp(e->mac_vendor, "apple") &&
+	          !strcmp(e->mac_device, "phone") &&
+	          !strcmp(e->base_mac_vendor, "private") &&
+	          !strcmp(e->base_mac_device, "watch") &&
+	          !strcmp(e->ssid_marks, "-"),
+	      "the class of the mac and of its base, at the end of the line");
+
+	model_sent(&m, REQ_VENDORS);
+	model_line(&m, "vendor samsung devices laptop,phone,tablet,watch,tv "
+	               "prefixes 901");
+	model_line(&m, "vendor garmin devices watch prefixes 15");
+	model_line(&m, "vendor apple devices laptop,phone,tablet,watch,tv,speaker "
+	               "prefixes 1553");
+	CHECK(m.nvendor == 0, "the vendors are staged until their OK");
+	CHECK(model_line(&m, "OK") == MODEL_VENDORS_CHANGED && m.nvendor == 3 &&
+	          !strcmp(m.vendors[0].name, "apple") &&
+	          !strcmp(m.vendors[1].name, "garmin") &&
+	          !strcmp(m.vendors[2].name, "samsung") &&
+	          m.vendors[0].prefixes == 1553 &&
+	          !strcmp(m.vendors[1].devices, "watch"),
+	      "OK takes them, by name");
+	const struct m_vendor *g = model_vendor(&m, "garmin");
+	CHECK(g && model_vendor_makes(g, "watch") &&
+	          !model_vendor_makes(g, "printer") &&
+	          !model_vendor_makes(g, "wat") &&
+	          model_vendor_makes(model_vendor(&m, "apple"), "speaker") &&
+	          !model_vendor(&m, "nokia"),
+	      "who makes what");
+	model_sent(&m, REQ_VENDORS);
+	CHECK(model_line(&m, "ERROR unknown command") == MODEL_FAILED &&
+	          m.nvendor == 3,
+	      "a refusal keeps the ones it had");
+
+	model_sent(&m, REQ_PROFILES);
+	model_line(&m, "profile cafe interface wlp3s0 autoconnect yes trusted no "
+	               "ssid cafe security wpa2 mac random tor on mac-device "
+	               "phone mac-vendor apple");
+	model_line(&m, "profile casa interface enp8s0 autoconnect yes trusted yes "
+	               "ssid - security - mac - tor -");
+	model_line(&m, "OK");
+	CHECK(m.nprof == 2 && !strcmp(m.profs[0].mac_device, "phone") &&
+	          !strcmp(m.profs[0].mac_vendor, "apple") &&
+	          !strcmp(m.profs[1].mac_device, "-") &&
+	          !strcmp(m.profs[1].mac_vendor, "-"),
+	      "a profile says its class and vendor, if it has them");
 
 	model_sent(&m, REQ_OTHER);
 	CHECK(model_line(&m, "ERROR unknown profile") == MODEL_FAILED &&

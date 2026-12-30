@@ -48,6 +48,7 @@ void app_online(struct app *a, struct acts *out) {
 	send(out, REQ_PROFILES, "PROFILES");
 	send(out, REQ_TOR, "TOR");
 	send(out, REQ_RULES, "RULES");
+	send(out, REQ_VENDORS, "VENDORS");
 }
 
 void app_offline(struct app *a) { model_offline(&a->m); }

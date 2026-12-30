@@ -94,28 +94,37 @@ asked on the terminal, or read as a line of the input; `passphrase -` removes it
 | Network | `h` `l` along a branch, `j` `k` to the next one. `c` connects, `d` disconnects, `s` searches, `t` puts the connection through Tor or takes it out, `w` turns the airplane mode on or off for every radio, `p` goes to the profile of the network. Enter connects a found network or opens `+N more`. Tab passes between the interfaces and the virtual ones |
 | Password | Enter connects, Esc leaves the field, Ctrl+R held shows it |
 | Profiles | `j` `k` move, Enter edits, `n` makes one, `r` renames, `m` gives it a number, `J` `K` move it down and up, `x` twice deletes |
-| Editor | `j` `k` move, Enter changes the row, Ctrl+S saves, Esc with changes asks before dropping them. Over the fingerprint, Enter takes the networks around. In a list, `j` `k` and Enter; in a field, Enter sets it, Esc leaves it, Ctrl+R held shows a passphrase |
+| Editor | `j` `k` move, Enter changes the row, Ctrl+S saves, Esc with changes asks before dropping them. Over the fingerprint, Enter takes the networks around. Over `mac-vendor`, Enter opens its list: `j` `k` and Enter take one, Esc closes it; in a field, Enter sets it, Esc leaves it, Ctrl+R held shows a passphrase |
 | Tor | `j` `k` between circuits, `h` `l` along one from its entry to its exit. `/` finds the circuit of a program or target, `n` asks a new identity, `b` asks bridges to torproject.org through its captcha |
 | Icewall | `h` `l` between the columns, `j` `k` along one. Enter edits an added rule, `n` makes one in the direction of the column, `x` twice deletes it, `m` gives it a place, `J` `K` move it down and up. Space closes or opens an onion service, or the output |
 | Every section | Esc goes back to the menu |
 | Anywhere | `q` quits, except in a field; with unsaved changes it asks first. Ctrl+C quits always |
 
 Network is a map of the ways to internet: one branch per interface, with its
-network and internet, and the networks found hanging from its wifi
-interface, those with a profile first, then by signal; six are shown, the rest
-in `+N more`. A network without a profile asks only for its password, if it
-has one, and tundra-networkd makes its profile from the base. The card of the
+network and internet, and the networks found hanging from its wifi interface,
+those with a profile first, then by signal; six are shown, the rest in
+`+N more`. A network without a profile asks only for its password, if it has
+one, and tundra-networkd makes its profile from the base. The card of the
 cursor says more and the keys that work on it. A network goes by the safe form
 of its name that tundra-networkd gives, with the marks of a suspicious one in
-red; the raw one is only sent back to connect. The virtual interfaces are read
-from tundra-ip and only seen.
+red; the raw one is only sent back to connect. The card of an interface gives
+its mac with the kind of device and maker it passes for, as `(phone · apple)`
+or `(private)`, and those of its base. The virtual interfaces are read from
+tundra-ip and only seen.
 
 Profiles lists them in their order, the active one with a dot and those with
-an error with `!`, and after them the base of each interface, marked root.
-The editor works on a draft: one row per key it has, and one to add the
-missing ones, all as tundra-networkd lists them. Nothing is saved until
-Ctrl+S, which sends the whole profile; a refusal shows next to its row. A base
-is saved through `sudo -A`, with the credentials window of the session
+an error with `!`, each with its mac and, for a random or stable one, the kind
+of device and maker it passes for (`phone · apple`), and after them the base
+of each interface, marked root. The editor works on a draft: one row per key
+it has, and one to add the missing ones, all as tundra-networkd lists them.
+With `mac` random or stable, two rows follow it: `mac-device`, the kind of
+device, in pills, and `mac-vendor`, the maker, in a list with what each one
+makes: `private` first, the private address phones use today, then the makers
+of that kind in the catalogue of tundra-networkd (`VENDORS`), by name. A kind
+the maker does not make unsets the maker, and says so. With `mac` keep or an
+address, neither row shows nor is saved. Nothing is saved until Ctrl+S, which
+sends the whole profile; a refusal shows next to its row. A base is saved
+through `sudo -A`, with the credentials window of the session
 (`SUDO_ASKPASS`); without one, icelink says what to run in a terminal.
 
 In Network, a connection through Tor has a Tor node between its network and

@@ -8,7 +8,7 @@
 
 #define SCENE_LAYERS 48
 #define SCENE_SHAPES 512
-#define SCENE_ZONES 64
+#define SCENE_ZONES 192
 #define SCENE_BLINK_MS 500
 
 enum { A_BOLD = 1, A_DIM = 2, A_REV = 4 };

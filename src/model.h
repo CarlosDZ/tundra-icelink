@@ -18,6 +18,7 @@
 #define MODEL_KEYS 40
 #define MODEL_BASES 8
 #define MODEL_RENAMES 16
+#define MODEL_VENDORS 96
 
 enum req {
 	REQ_OTHER,
@@ -48,6 +49,7 @@ enum req {
 	REQ_RULE_ORDER,
 	REQ_OUT,
 	REQ_ONION,
+	REQ_VENDORS,
 };
 
 enum {
@@ -76,6 +78,7 @@ enum {
 	MODEL_RULES_STALE = 1 << 22,
 	MODEL_RULE_SAVED = 1 << 23,
 	MODEL_RULE_DONE = 1 << 24,
+	MODEL_VENDORS_CHANGED = 1 << 25,
 };
 
 struct m_iface {
@@ -87,7 +90,8 @@ struct m_iface {
 	char tor[MODEL_NAME], tor_bridge[MODEL_NAME], tor_from[MODEL_NAME];
 	char base_tor[MODEL_NAME], base_mac[MODEL_NAME];
 	char base_mac_vendor[MODEL_VALUE], ssid_safe[MODEL_VALUE];
-	char ssid_marks[MODEL_VALUE];
+	char ssid_marks[MODEL_VALUE], mac_device[MODEL_NAME];
+	char base_mac_device[MODEL_NAME];
 	int signal, bars, channel, up, lease, tor_progress, scanning;
 };
 
@@ -102,6 +106,7 @@ struct m_prof {
 	char name[MODEL_NAME], iface[MODEL_NAME], ssid[MODEL_SSID];
 	char security[MODEL_NAME], mac[MODEL_NAME], tor[MODEL_NAME];
 	char autoconnect[MODEL_NAME], trusted[MODEL_NAME], errkey[MODEL_NAME];
+	char mac_device[MODEL_NAME], mac_vendor[MODEL_NAME];
 	char error[MODEL_ERROR];
 	int invalid;
 };
@@ -120,6 +125,11 @@ struct m_key {
 	char name[MODEL_NAME], file[MODEL_NAME], values[MODEL_VALUE];
 	char free[MODEL_NAME];
 	int required;
+};
+
+struct m_vendor {
+	char name[MODEL_NAME], devices[MODEL_NAME];
+	int prefixes;
 };
 
 struct m_rename {
@@ -155,6 +165,8 @@ struct model {
 	int nbase, nstage_bases;
 	struct m_rename ren[MODEL_RENAMES];
 	int nren;
+	struct m_vendor vendors[MODEL_VENDORS], stage_vendor[MODEL_VENDORS];
+	int nvendor, nstage_vendors;
 	char fingerprint[MODEL_VALUE];
 	int nscan, nstage_scans;
 	enum req pending[MODEL_PENDING];
@@ -177,6 +189,8 @@ const struct m_prof *model_profile(const struct model *m, const char *name);
 const struct m_key *model_key(const struct model *m, const char *file,
                               const char *name);
 const char *model_kv(const struct m_detail *d, const char *key);
+const struct m_vendor *model_vendor(const struct model *m, const char *name);
+int model_vendor_makes(const struct m_vendor *v, const char *device);
 void model_detail_line(struct m_detail *d, const char *line);
 int model_tor_line(struct model *m, enum req head, const char *line);
 int model_tor_event(struct model *m, const char *what, const char *rest);

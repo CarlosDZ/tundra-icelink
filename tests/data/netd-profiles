@@ -8,15 +8,16 @@ OK
 OK
 > PROFILES
 profile 100-casa interface enp8s0 autoconnect yes trusted yes ssid - security - mac - tor -
-profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac random tor on
+profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac random tor on mac-device - mac-vendor -
+profile 510-ana interface wlp3s0 autoconnect no trusted no ssid Casa%20Ana security wpa3 mac stable tor - mac-device phone mac-vendor apple
 profile roto invalid key dns -- line 6: invalid dns: x
 OK
 > BASE
-base enp8s0 metric 100 table - carrier-grace - wifi - mac - tor -
-base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor -
+base enp8s0 metric 100 table - carrier-grace - wifi - mac - tor - mac-vendor - mac-device -
+base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor - mac-vendor - mac-device -
 OK
 > BASE wlp3s0
-base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor -
+base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor - mac-vendor - mac-device -
 OK
 > PROFILE-KEYS
 key interface file profile required yes values *,enp8s0,wlp3s0 free interface
@@ -29,14 +30,18 @@ key autoconnect file profile required no values yes,no free -
 key trusted file profile required no values yes,no free -
 key mac file profile required no values keep,random,stable free mac
 key tor file profile required no values on,off free -
+key mac-vendor file profile required no values any,private free vendor
 key fingerprint file profile required no values - free text
+key mac-device file profile required no values laptop,phone,tablet,watch,printer,tv,console,speaker free -
 key metric file interfaces required no values - free number
 key wifi file interfaces required no values yes,no free -
 key mac file interfaces required no values keep,random,stable free mac
 key tor file interfaces required no values on,off free -
+key mac-vendor file interfaces required no values any,private free vendor
+key mac-device file interfaces required no values laptop,phone,tablet,watch,printer,tv,console,speaker free -
 OK
 > PROFILE 500-cafe
-profile 500-cafe interface wlp3s0 ssid cafe security wpa2 passphrase set address dhcp gateway - dns lease autoconnect yes trusted no mac random tor on bridge -
+profile 500-cafe interface wlp3s0 ssid cafe security wpa2 passphrase set address dhcp gateway - dns lease autoconnect yes trusted no mac random tor on bridge - mac-vendor - mac-device -
 OK
 > PROFILE roto
 profile roto invalid key dns -- line 6: invalid dns: x
@@ -77,4 +82,58 @@ ERROR root required
 scan wlp3s0 age 12
 network wlp3s0 ssid cafe bssid 02:00:00:00:01:00 freq 2437 signal -48 security wpa2 profile 500-cafe
 network wlp3s0 ssid Hotel%20Sol bssid 02:00:00:00:02:00 freq 5180 signal -70 security open profile -
+OK
+> VENDORS
+vendor intel devices laptop prefixes 682
+vendor realtek devices laptop prefixes 2
+vendor qualcomm devices laptop,phone prefixes 8
+vendor mediatek devices laptop,phone,tv prefixes 4
+vendor broadcom devices laptop prefixes 31
+vendor azurewave devices laptop prefixes 82
+vendor liteon devices laptop prefixes 71
+vendor foxconn devices laptop prefixes 155
+vendor murata devices laptop,phone prefixes 76
+vendor usi devices laptop prefixes 23
+vendor lenovo devices laptop,tablet prefixes 59
+vendor dell devices laptop prefixes 184
+vendor hp devices laptop,printer prefixes 194
+vendor asus devices laptop,tablet prefixes 93
+vendor acer devices laptop prefixes 3
+vendor msi devices laptop prefixes 25
+vendor gigabyte devices laptop prefixes 26
+vendor apple devices laptop,phone,tablet,watch,tv,speaker prefixes 1553
+vendor microsoft devices laptop,tablet,console prefixes 117
+vendor samsung devices laptop,phone,tablet,watch,tv prefixes 901
+vendor huawei devices laptop,phone,tablet,watch prefixes 2067
+vendor honor devices phone,tablet,watch prefixes 64
+vendor xiaomi devices phone,tablet,watch,tv prefixes 338
+vendor google devices phone,watch,tv,speaker prefixes 110
+vendor fitbit devices watch prefixes 5
+vendor garmin devices watch prefixes 15
+vendor huami devices watch prefixes 3
+vendor oneplus devices phone prefixes 21
+vendor oppo devices phone prefixes 188
+vendor vivo devices phone prefixes 168
+vendor realme devices phone prefixes 62
+vendor motorola devices phone prefixes 145
+vendor sony devices phone,tv,console prefixes 137
+vendor hmd devices phone prefixes 31
+vendor zte devices phone prefixes 499
+vendor lg devices tv prefixes 88
+vendor nintendo devices console prefixes 110
+vendor valve devices console prefixes 1
+vendor canon devices printer prefixes 27
+vendor epson devices printer prefixes 22
+vendor brother devices printer prefixes 7
+vendor kyocera devices printer prefixes 11
+vendor lexmark devices printer prefixes 5
+vendor ricoh devices printer prefixes 4
+vendor xerox devices printer prefixes 3
+vendor tcl devices phone,tv prefixes 73
+vendor hisense devices tv prefixes 17
+vendor tpvision devices tv prefixes 4
+vendor roku devices tv prefixes 30
+vendor amazon devices tablet,tv,speaker prefixes 202
+vendor sonos devices speaker prefixes 16
+vendor bose devices speaker prefixes 14
 OK

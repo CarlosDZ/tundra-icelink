@@ -51,6 +51,21 @@ void profscene_cursor(struct scene *sc, int y, int x, int w) {
 	scene_box(sc, l, (struct box){x + 1, y, w - 1, 1}, BOX_FOCUS);
 }
 
+static void ps_cut(struct scene *sc, int x, int y, const char *s, int room,
+                   int attr) {
+	char t[MODEL_VALUE];
+	snprintf(t, sizeof(t), "%s", s);
+	if (room < 2)
+		return;
+	if (scene_width(t) <= room) {
+		scene_put(sc, x, y, t, attr, FG_DEFAULT);
+		return;
+	}
+	t[text_fit(t, strlen(t), room - 1)] = '\0';
+	x = scene_put(sc, x, y, t, attr, FG_DEFAULT);
+	scene_put(sc, x, y, "\xe2\x80\xa6", A_DIM, FG_DEFAULT);
+}
+
 int profscene_split(const char *name, char *num, size_t nsize, char *text,
                     size_t tsize) {
 	size_t d = strspn(name, "0123456789");
@@ -82,31 +97,41 @@ struct box profscene_place(const struct scene *sc, int x, int y, int w, int h,
 	return (struct box){x < 1 ? 1 : x, y < top ? top : y, w, h};
 }
 
-void profscene_list_box(struct scene *sc, char (*opts)[MODEL_VALUE], int n,
-                        int choice, int x, int y, int top, int bottom) {
-	int w = 0;
+void profscene_list_box(struct scene *sc, char (*opts)[MODEL_VALUE],
+                        char (*notes)[MODEL_VALUE], int n, int choice, int x,
+                        int y, int top, int bottom, int ref0, int minw) {
+	int w = 0, nw = 0;
 	char shown[MODEL_VALUE];
 	for (int i = 0; i < n; i++) {
 		netmap_name(opts[i], shown, sizeof(shown));
 		int lw = scene_width(shown);
 		if (lw > w)
 			w = lw;
+		if (notes && scene_width(notes[i]) > nw)
+			nw = scene_width(notes[i]);
 	}
 	int vis = n < bottom - top - 2 ? n : bottom - top - 2;
 	if (vis < 1)
 		return;
+	int bw = w + 8 + (nw ? nw + 2 : 0);
+	if (bw < minw)
+		bw = minw;
+	if (bw > sc->w - 2)
+		bw = sc->w - 2;
 	int off = profscene_offset(choice, n, vis);
-	struct box b = profscene_place(sc, x, y - 1, w + 8, vis + 2, top, bottom);
+	struct box b = profscene_place(sc, x, y - 1, bw, vis + 2, top, bottom);
 	profscene_box(sc, b);
 	for (int k = 0; k < vis; k++) {
-		int i = off + k, ry = b.y + 1 + k;
+		int i = off + k, ry = b.y + 1 + k, nx = b.x + 4 + w + 2;
 		netmap_name(opts[i], shown, sizeof(shown));
 		scene_put(sc, b.x + 2, ry, i == choice ? ">" : " ", A_BOLD,
 		          FG_DEFAULT);
 		scene_put(sc, b.x + 4, ry, shown, i == choice ? A_BOLD : 0,
 		          FG_DEFAULT);
+		if (notes && notes[i][0])
+			ps_cut(sc, nx, ry, notes[i], b.x + b.w - 3 - nx, A_DIM);
 		scene_zone_add(sc, (struct box){b.x + 1, ry, b.w - 2, 1}, ZONE_OPTION,
-		               i);
+		               ref0 + i);
 	}
 	if (off > 0)
 		scene_put(sc, b.x + b.w - 3, b.y + 1, "\xe2\x86\x91", A_DIM,
@@ -183,6 +208,14 @@ static void ps_fit_put(struct scene *sc, int x, int y, int next,
 	scene_put(sc, x, y, t, attr, fg);
 }
 
+static void ps_mac_text(const char *mac, const char *device, const char *vendor,
+                        char *out, size_t size) {
+	char as[MODEL_VALUE / 2];
+	netmap_mac_as(device, vendor, as, sizeof(as));
+	snprintf(out, size, "%.*s%s%s%s", MODEL_NAME, mac, as[0] ? " (" : "", as,
+	         as[0] ? ")" : "");
+}
+
 static void ps_row(struct scene *sc, const struct app *a, const struct prow *r,
                    const struct ps_cols *c, int y, int on) {
 	int bold = on ? A_BOLD : 0;
@@ -201,9 +234,12 @@ static void ps_row(struct scene *sc, const struct app *a, const struct prow *r,
 		}
 		if (c->tor)
 			scene_put(sc, c->tor, y, model_kv(b, "tor"), bold, FG_DEFAULT);
-		if (c->mac)
-			ps_fit_put(sc, c->mac, y, c->right - 5, model_kv(b, "mac"), bold,
-			           FG_DEFAULT);
+		if (c->mac) {
+			char m[MODEL_VALUE];
+			ps_mac_text(model_kv(b, "mac"), model_kv(b, "mac-device"),
+			            model_kv(b, "mac-vendor"), m, sizeof(m));
+			ps_fit_put(sc, c->mac, y, c->right - 5, m, bold, FG_DEFAULT);
+		}
 		return;
 	}
 	const struct m_prof *p = &a->m.profs[r->ref];
@@ -226,8 +262,11 @@ static void ps_row(struct scene *sc, const struct app *a, const struct prow *r,
 	if (c->tor)
 		scene_put(sc, c->tor, y, p->tor, bold,
 		          !on && !strcmp(p->tor, "on") ? FG_MAGENTA : FG_DEFAULT);
-	if (c->mac)
-		ps_fit_put(sc, c->mac, y, mend, p->mac, bold, FG_DEFAULT);
+	if (c->mac) {
+		char m[MODEL_VALUE];
+		ps_mac_text(p->mac, p->mac_device, p->mac_vendor, m, sizeof(m));
+		ps_fit_put(sc, c->mac, y, mend, m, bold, FG_DEFAULT);
+	}
 }
 
 struct ps_g {
@@ -288,11 +327,19 @@ static void ps_state(struct scene *sc, struct layer *l, int x, int y,
 }
 
 static void ps_tags(struct pen *pn, const char *tor, const char *mac,
-                    const char *autoc) {
+                    const char *device, const char *vendor, const char *autoc) {
 	if (!strcmp(tor, "on"))
 		scene_pen_chip(pn, "", "tor", "color5", NULL, A_BOLD, FG_INK);
-	if (!strcmp(mac, "random") || !strcmp(mac, "stable"))
+	if (!strcmp(mac, "random") || !strcmp(mac, "stable")) {
+		char as[MODEL_VALUE];
 		scene_pen_chip(pn, "", mac, NULL, "border", 0, FG_SKY);
+		netmap_mac_as(device, vendor, as, sizeof(as));
+		int x0 = pn->x;
+		if (as[0])
+			scene_pen_text(pn, as, 0, FG_SKY);
+		if (pn->x > x0)
+			pn->x++;
+	}
 	if (!strcmp(autoc, "no"))
 		scene_pen_text(pn, "manual", A_DIM, FG_DEFAULT);
 }
@@ -312,7 +359,8 @@ static void ps_grow(struct scene *sc, struct layer *l, const struct app *a,
 			return;
 		}
 		struct pen pn = {sc, l, c->tags, y, c->right, 0};
-		ps_tags(&pn, model_kv(b, "tor"), model_kv(b, "mac"), "-");
+		ps_tags(&pn, model_kv(b, "tor"), model_kv(b, "mac"),
+		        model_kv(b, "mac-device"), model_kv(b, "mac-vendor"), "-");
 		if (!strcmp(model_kv(b, "wifi"), "no"))
 			scene_pen_text(&pn, "no wifi", A_DIM, FG_DEFAULT);
 		return;
@@ -340,7 +388,7 @@ static void ps_grow(struct scene *sc, struct layer *l, const struct app *a,
 		scene_put(sc, c->net, y, v, bold, FG_DEFAULT);
 	}
 	struct pen tp = {sc, l, c->tags, y, c->right, 0};
-	ps_tags(&tp, p->tor, p->mac, p->autoconnect);
+	ps_tags(&tp, p->tor, p->mac, p->mac_device, p->mac_vendor, p->autoconnect);
 }
 
 static int ps_spaced(int n, int room) { return n > 0 && 2 * n - 1 <= room; }
@@ -393,13 +441,15 @@ static void ps_detail(struct scene *sc, const struct app *a,
 			snprintf(line, sizeof(line), "%s", p->error);
 		} else {
 			int on = profiles_active(&a->m, p->name) >= 0;
+			char mac[MODEL_VALUE];
 			state = on ? "connected" : NULL;
 			fg = on ? FG_GREEN : FG_DEFAULT;
-			snprintf(line, sizeof(line), "%s%s%s" MID "autoconnect %s" MID
-			         "tor %s" MID "mac %s",
+			ps_mac_text(p->mac, p->mac_device, p->mac_vendor, mac, sizeof(mac));
+			snprintf(line, sizeof(line),
+			         "%s%s%s" MID "autoconnect %s" MID "tor %s" MID "mac %s",
 			         p->iface, strcmp(p->ssid, "-") ? MID : "",
 			         strcmp(p->ssid, "-") ? ssid : "", p->autoconnect, p->tor,
-			         p->mac);
+			         mac);
 		}
 	}
 	struct layer *l = scene_panel(sc, LAYER_PROF_DETAIL, b, 0);
@@ -489,7 +539,9 @@ static void ps_side(struct scene *sc, const struct app *a,
 			y = ps_kv(sc, b, y, "autoconnect", p->autoconnect, FG_DEFAULT);
 			y = ps_kv(sc, b, y, "trusted", p->trusted, FG_DEFAULT);
 			y = ps_kv(sc, b, y, "tor", p->tor, ps_mark("tor", p->tor));
-			y = ps_kv(sc, b, y, "mac", p->mac, ps_mark("mac", p->mac));
+			char mac[MODEL_VALUE];
+			ps_mac_text(p->mac, p->mac_device, p->mac_vendor, mac, sizeof(mac));
+			y = ps_kv(sc, b, y, "mac", mac, ps_mark("mac", p->mac));
 		}
 		if (!p->invalid && on >= 0 && y + 3 < b.y + b.h - 3) {
 			const struct m_iface *f = &a->m.ifs[on];
@@ -498,8 +550,9 @@ static void ps_side(struct scene *sc, const struct app *a,
 			y = ps_kv(sc, b, y, "address", f->address, FG_DEFAULT);
 			y = ps_kv(sc, b, y, "gateway", f->gateway, FG_DEFAULT);
 			y = ps_kv(sc, b, y, "dns", f->dns, FG_DEFAULT);
-			y = ps_kv(sc, b, y, "mac", f->mac, FG_DEFAULT);
-			y = ps_kv(sc, b, y, "vendor", f->mac_vendor, FG_DEFAULT);
+			char mac[MODEL_VALUE];
+			ps_mac_text(f->mac, f->mac_device, f->mac_vendor, mac, sizeof(mac));
+			y = ps_kv(sc, b, y, "mac", mac, FG_DEFAULT);
 			y = ps_kv(sc, b, y, "tor", f->tor, ps_mark("tor", f->tor));
 		}
 	}
@@ -627,8 +680,8 @@ static void ps_list(struct scene *sc, const struct app *a) {
 			if (strcmp(a->m.ifs[i].name, "lo"))
 				snprintf(opts[no++], MODEL_VALUE, "%s", a->m.ifs[i].name);
 		scene_put(sc, 1, sc->h - 2, "a new profile on", 0, FG_DEFAULT);
-		profscene_list_box(sc, opts, no, v->choice, 18, sc->h - 3 - no, y0,
-		                   end);
+		profscene_list_box(sc, opts, NULL, no, v->choice, 18, sc->h - 3 - no,
+		                   y0, end, 0, 0);
 	} else if (v->field != PF_NONE && cy >= 0) {
 		const char *what = v->field == PF_RENAME ? "name " : "number ";
 		struct box b = profscene_place(sc, c.iface - 1, cy - 1,
@@ -648,12 +701,12 @@ static const char *const ps_help[][2] = {
     {"gateway", "the router of a fixed address"},
     {"dns", "lease takes them from dhcp; or up to three, comma separated"},
     {"autoconnect", "connects by itself when the network is around"},
-    {"trusted",
-     "an alert of level 6 or more makes it untrusted until it ends"},
+    {"trusted", "an alert of level 6 or more makes it untrusted until it ends"},
     {"hidden", "looked for by its name, which says it to everyone around"},
     {"fingerprint", "the bssid that must be around; Enter takes the three "
                     "strongest of the last scan"},
     {"mac", "keep the real one, random each time, or stable per network"},
+    {"mac-device", "the kind of device a random or stable address passes for"},
     {"mac-vendor", "the maker whose prefix a random or stable address takes"},
     {"tor", "everything of this connection goes through tor"},
     {"bridge", "the bridge tor uses on this connection"},
@@ -740,6 +793,81 @@ static int ps_field(struct scene *sc, struct layer *l, const struct app *a,
 	return end;
 }
 
+static void ps_device(const struct app *a, char *out, size_t size) {
+	const char *v = profiles_value(&a->prof.d, "mac-device");
+	if (!strcmp(v, "-") || proto_decode(v, out, size) < 0)
+		snprintf(out, size, "-");
+}
+
+static void ps_vendor_note(const struct app *a, const char *opt,
+                           const char *dev, char *out, size_t size) {
+	const struct m_vendor *v = model_vendor(&a->m, opt);
+	int any = strcmp(dev, "-") != 0;
+	size_t k = 0;
+	out[0] = '\0';
+	if (!strcmp(opt, OPT_PRIVATE))
+		snprintf(out, size, "the private address phones use today");
+	else if (!strcmp(opt, OPT_UNSET) || !strcmp(opt, "-") ||
+	         !strcmp(opt, "any"))
+		snprintf(out, size, "a maker %s%s at random", any ? "of " : "",
+		         any ? dev : "of the catalogue");
+	for (const char *p = v ? v->devices : ""; *p && k + 3 < size; p++) {
+		out[k++] = *p;
+		if (*p == ',')
+			out[k++] = ' ';
+		out[k] = '\0';
+	}
+}
+
+static int ps_select(struct scene *sc, struct layer *l, const struct app *a,
+                     const struct erow *r, int row, int x, int y, int right) {
+	const struct draft *d = &a->prof.d;
+	int open = d->row == row && d->mode == EM_LIST;
+	char text[MODEL_VALUE], dev[MODEL_NAME], note[MODEL_VALUE];
+	ps_value(a, r, text, sizeof(text));
+	int unset = !strcmp(text, "-");
+	int fw = scene_width(unset ? OPT_UNSET : text) + 5;
+	if (fw < 16)
+		fw = 16;
+	if (fw > right - x - 2)
+		fw = right - x - 2;
+	scene_pill(sc, l, (struct box){x + 1, y, fw, 1}, "background",
+	           open ? "focus" : "border", open ? 2 : 1);
+	scene_zone_add(sc, (struct box){x, y, fw + 2, 1}, ZONE_NODE, row);
+	if (scene_width(text) > fw - 4)
+		text[text_fit(text, strlen(text), fw - 4)] = '\0';
+	scene_put(sc, x + 2, y, unset ? OPT_UNSET : text, unset ? A_DIM : 0,
+	          FG_DEFAULT);
+	scene_put(sc, x + fw - 1, y, "\xe2\x96\xbe", A_DIM, FG_DEFAULT);
+	int end = x + fw + 2;
+	if (d->err_key[0] && !strcmp(d->err_key, r->key))
+		return end;
+	ps_device(a, dev, sizeof(dev));
+	ps_vendor_note(a, unset ? "-" : text, dev, note, sizeof(note));
+	if (right - end - 2 >= SCENE_CUT)
+		ps_cut(sc, end + 2, y, note, right - end - 2, A_DIM);
+	return end;
+}
+
+static void ps_vendor_list(struct scene *sc, const struct app *a,
+                           const struct erow *r, int row, int x, int y,
+                           int right) {
+	static char opts[PROF_OPTIONS][MODEL_VALUE],
+	    notes[PROF_OPTIONS][MODEL_VALUE];
+	char dev[MODEL_NAME];
+	int n = profiles_options(a, r, opts, PROF_OPTIONS);
+	ps_device(a, dev, sizeof(dev));
+	for (int i = 0; i < n; i++)
+		ps_vendor_note(a, opts[i], dev, notes[i], sizeof(notes[i]));
+	int below = sc->h - 2 - (y + 1), above = y - SCENE_SUB, w = right - x + 1;
+	if (below >= n + 2 || below >= above)
+		profscene_list_box(sc, opts, notes, n, a->prof.d.choice, x, y + 2,
+		                   y + 1, sc->h - 2, row * PROF_OPTIONS, w);
+	else
+		profscene_list_box(sc, opts, notes, n, a->prof.d.choice, x, y,
+		                   SCENE_SUB, y, row * PROF_OPTIONS, w);
+}
+
 static int ps_chips(struct scene *sc, struct layer *l, const struct app *a,
                     const struct erow *r, int row, int x, int y, int right) {
 	static char opts[PROF_OPTIONS][MODEL_VALUE], shown[PROF_OPTIONS][MODEL_VALUE];
@@ -753,7 +881,7 @@ static int ps_chips(struct scene *sc, struct layer *l, const struct app *a,
 		const char *t = opts[i];
 		if (!strcmp(t, "*"))
 			t = "any";
-		snprintf(shown[i], sizeof(shown[i]), "%s", t);
+		snprintf(shown[i], sizeof(shown[i]), "%.*s", MODEL_VALUE - 1, t);
 		c[i] = (struct chip){"", shown[i], NULL,
 		                     strcmp(t, OPT_UNSET) ? FG_DEFAULT : FG_DEFAULT,
 		                     FG_DEFAULT};
@@ -768,7 +896,8 @@ static int ps_chips(struct scene *sc, struct layer *l, const struct app *a,
 	return scene_chips(sc, l, x, y, right, c, n, cur, row * PROF_OPTIONS);
 }
 
-static void ps_form(struct scene *sc, const struct app *a, struct box b) {
+static void ps_form(struct scene *sc, const struct app *a, struct box b,
+                    int *list_y, int *list_x) {
 	const struct draft *d = &a->prof.d;
 	char t[MODEL_NAME + 32], num[MODEL_NAME], text[MODEL_NAME];
 	num[0] = '\0';
@@ -824,7 +953,13 @@ static void ps_form(struct scene *sc, const struct app *a, struct box b) {
 			continue;
 		}
 		scene_put(sc, in + 1, y, r->key, on ? A_BOLD : A_DIM, FG_DEFAULT);
-		if (profiles_binary(r->k)) {
+		if (profiles_listed(r) && !(on && d->mode == EM_TEXT)) {
+			end = ps_select(sc, el, a, r, i, xv, y, right);
+			if (on && d->mode == EM_LIST) {
+				*list_y = y;
+				*list_x = xv;
+			}
+		} else if (profiles_binary(r->k)) {
 			char value[MODEL_VALUE];
 			const char *v = profiles_value(d, r->key);
 			ps_value(a, r, value, sizeof(value));
@@ -885,7 +1020,18 @@ static void ps_about(struct scene *sc, const struct app *a, struct box b) {
 		t[text_fit(t, strlen(t), b.w - 6)] = '\0';
 		scene_put(sc, b.x + 3, y++, t, 0, FG_DEFAULT);
 	}
-	if (r->kind == ER_KEY && y < b.y + b.h - 1) {
+	if (profiles_listed(r) && a->m.nvendor && y < b.y + b.h - 1) {
+		char opts[PROF_OPTIONS][MODEL_VALUE], dev[MODEL_NAME];
+		int no = profiles_options(a, r, opts, PROF_OPTIONS), makers = 0;
+		for (int i = 0; i < no; i++)
+			makers +=
+			    strcmp(opts[i], OPT_PRIVATE) && strcmp(opts[i], OPT_UNSET);
+		ps_device(a, dev, sizeof(dev));
+		snprintf(t, sizeof(t), "private, or one of %d makers%s%s", makers,
+		         strcmp(dev, "-") ? " of " : "", strcmp(dev, "-") ? dev : "");
+		t[text_fit(t, strlen(t), b.w - 6)] = '\0';
+		scene_put(sc, b.x + 3, y++, t, A_DIM, FG_DEFAULT);
+	} else if (r->kind == ER_KEY && y < b.y + b.h - 1) {
 		const char *f = r->k->free;
 		int vals = strcmp(r->k->values, "-") != 0;
 		snprintf(t, sizeof(t), "%s%s%s%s%s", vals ? "one of " : "",
@@ -951,11 +1097,14 @@ static void ps_editor(struct scene *sc, const struct app *a) {
 		fh = end - y0;
 	struct box fb = {1, y0, fw, fh};
 	struct box hb = {1, y0 + fh, fw, end - y0 - fh};
+	int ly = -1, lx = 0;
 	if (wide)
 		ps_base(sc, a, (struct box){1 + fw, y0, sc->w - 2 - fw, end - y0});
 	if (hb.h >= 5)
 		ps_about(sc, a, hb);
-	ps_form(sc, a, fb);
+	ps_form(sc, a, fb, &ly, &lx);
+	if (ly >= 0 && n && d->row < n)
+		ps_vendor_list(sc, a, &rows[d->row], d->row, lx, ly, fb.x + fb.w - 2);
 }
 
 static const char *ps_footer(const struct app *a) {
@@ -963,6 +1112,8 @@ static const char *ps_footer(const struct app *a) {
 	const struct draft *d = &v->d;
 	if (d->on && d->mode == EM_TEXT)
 		return "Enter set" MID "Esc cancel" MID "hold Ctrl+R show";
+	if (d->on && d->mode == EM_LIST)
+		return "j k choose" MID "Enter take" MID "Esc close";
 	if (v->field == PF_NEW)
 		return "j k choose" MID "Enter take" MID "Esc cancel";
 	if (d->on && (d->broken || !d->loaded))

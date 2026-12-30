@@ -30,8 +30,9 @@ void profscene_cursor(struct scene *sc, int y, int x, int w);
 void profscene_box(struct scene *sc, struct box b);
 struct box profscene_place(const struct scene *sc, int x, int y, int w, int h,
                            int top, int bottom);
-void profscene_list_box(struct scene *sc, char (*opts)[MODEL_VALUE], int n,
-                        int choice, int x, int y, int top, int bottom);
+void profscene_list_box(struct scene *sc, char (*opts)[MODEL_VALUE],
+                        char (*notes)[MODEL_VALUE], int n, int choice, int x,
+                        int y, int top, int bottom, int ref0, int minw);
 int profscene_split(const char *name, char *num, size_t nsize, char *text,
                     size_t tsize);
 

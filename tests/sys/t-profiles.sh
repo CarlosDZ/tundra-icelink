@@ -27,7 +27,7 @@ il() {
 		build/test/icelink "$@" 2>"$dir/err"
 }
 tui() {
-	printf '%s\n' "$@" | ICELINK_NETD=$sock ICELINK_HEADLESS=100x24 \
+	printf '%s\n' "$@" | ICELINK_NETD=$sock ICELINK_HEADLESS=${size:-100x24} \
 		ICELINK_IP=$PWD/tests/tools/fake-ip.sh \
 		ICELINK_SUDO=$PWD/tests/tools/fake-sudo.sh build/test/icelink
 }
@@ -36,6 +36,7 @@ sent() { grep -c "^$1\$" "$dir/log"; }
 
 check "$(il profiles)" "profile 100-casa active enp8s0 - - -
 profile 500-cafe - wlp3s0 on random cafe
+profile 510-ana - wlp3s0 - stable Casa%20Ana
 profile roto ! dns line 6: invalid dns: x
 base enp8s0 - -
 base wlp3s0 - random" "profiles lists them and the bases"
@@ -48,6 +49,10 @@ check "$?:$(cat "$dir/err")" \
 	"a broken one says why"
 check "$(il profile keys | sed -n 4p)" "passphrase profile no - secret" \
 	"profile keys"
+check "$(il profile keys | grep '^mac-' | grep -v interfaces)" \
+	"mac-vendor profile no any,private vendor
+mac-device profile no laptop,phone,tablet,watch,printer,tv,console,speaker -" \
+	"and the class and vendor of the mac"
 il profile set 500-cafe autoconnect no tor on
 check "$?:$(sent 'PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect no trusted no mac random tor on')" \
 	"0:1" "profile set sends the whole profile with the change"
@@ -74,7 +79,7 @@ check "$(il profile fingerprint 500-cafe)" \
 check "$(sent 'PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect yes trusted no mac random tor on fingerprint 02:00:00:00:01:00,02:00:00:00:02:00')" \
 	1 "and saves it in the profile"
 check "$(il base wlp3s0)" \
-	"base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor -" \
+	"base wlp3s0 metric 600 table - carrier-grace - wifi yes mac random tor - mac-vendor - mac-device -" \
 	"base"
 il base set wlp3s0 mac stable
 check "$?:$(cat "$dir/sudo")" "0:base set wlp3s0 mac stable" \
@@ -86,6 +91,8 @@ check "$(printf '%s\n' "$screen" | grep -c '^    connected   100 casa  *enp8s0')
 	"the TUI lists them, the active one says so"
 check "$(printf '%s\n' "$screen" | grep -c '^      root  *wlp3s0')" 1 \
 	"and the bases"
+check "$(printf '%s\n' "$screen" | grep -c '510 ana .* stable  phone · apple  manual$')" 1 \
+	"the class and the vendor of a mac by it"
 
 tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjj%0D%13' wait >/dev/null
 check "$(sent 'PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect no trusted no mac random tor on')" \
@@ -96,12 +103,30 @@ check "$(printf '%s\n' "$screen" | grep -c 'security  *wpa3 .*  wpa3 needs a pas
 	1 "the refusal goes by its row"
 
 : >"$dir/sudo"
-screen=$(tui wait 'keys 2' wait 'keys jjjj%0D' wait 'keys jjl%13' wait show)
+screen=$(tui wait 'keys 2' wait 'keys jjjjj%0D' wait 'keys jjl%13' wait show)
 check "$(cat "$dir/sudo"):$(printf '%s\n' "$screen" | grep -c 'no credentials window in this session: run icelink base set wlp3s0')" \
 	":1" "without SUDO_ASKPASS it says what to run"
 export SUDO_ASKPASS=/bin/true
-tui wait 'keys 2' wait 'keys jjjj%0D' wait 'keys jjl%13' wait >/dev/null
+tui wait 'keys 2' wait 'keys jjjjj%0D' wait 'keys jjl%13' wait >/dev/null
 check "$(cat "$dir/sudo")" "askpass
 base set wlp3s0 metric 600 wifi yes mac stable" \
 	"a base is saved through sudo -A"
+
+: >"$dir/log"
+screen=$(tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjjjjjhhhhhhh' show)
+check "$(printf '%s\n' "$screen" | grep -c 'mac-device .*laptop .*phone .*tablet .*watch .*printer')" \
+	1 "the classes of the mac as pills"
+screen=$(size=100x42 tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjjjjjhhhhhhhj%0D' show)
+check "$(printf '%s\n' "$screen" | awk '{ if (!c && match($0, /private +the private/)) c = RSTART
+	if (c) { w = substr($0, c); sub(/ .*/, "", w); if (w == "") exit; printf "%s ", w } }')" \
+	"private apple google hmd honor huawei mediatek motorola murata oneplus oppo qualcomm realme samsung sony tcl vivo xiaomi zte unset " \
+	"the list, private first and only the makers of phones"
+check "$(printf '%s\n' "$screen" | grep -c 'private  *the private address phones use today')" \
+	1 "private says what it is"
+tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjjjjjhhhhhhhj%0Dkkkkkkkkkkkkkkkkkk%0D%13' wait >/dev/null
+check "$(sent 'PROFILE-SET 500-cafe interface wlp3s0 ssid cafe security wpa2 address dhcp dns lease autoconnect yes trusted no mac random tor on mac-vendor apple mac-device phone')" \
+	1 "a class and a vendor of it, saved"
+screen=$(tui wait 'keys 2' wait 'keys j%0D' wait 'keys jjjjjjjjjhhhhhhhj%0Dkkkkkkkkkkkkkkkkkk%0Dklll' show)
+check "$(printf '%s\n' "$screen" | grep -c 'apple makes no printer: mac-vendor unset')" \
+	1 "a class the vendor does not make unsets it"
 exit $fail

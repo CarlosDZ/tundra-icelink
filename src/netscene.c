@@ -85,10 +85,9 @@ static void ns_list(const char *in, char *out, size_t size) {
 }
 
 static void ns_mac(struct card *c, const char *what, const char *mac,
-                   const char *kind, const char *vendor) {
-	char v[CARD_TEXT] = "";
-	if (ns_set(vendor))
-		netmap_name(vendor, v, sizeof(v));
+                   const char *kind, const char *device, const char *vendor) {
+	char v[CARD_TEXT];
+	netmap_mac_as(device, vendor, v, sizeof(v));
 	if (!ns_set(mac) && !ns_set(kind))
 		return;
 	ns_add(c, "%s %s%s%s%s%s%s", what, ns_set(mac) ? mac : "",
@@ -107,11 +106,10 @@ static void ns_card_iface(const struct app *a, const struct m_iface *f,
 	ns_add(c, "%s, %s", wifi ? "wifi" : "cable", f->state);
 	if (wifi && strcmp(f->radio, "on"))
 		ns_add(c, "radio %s", f->radio);
-	ns_mac(c, "mac", f->mac, f->mac_kind, f->mac_vendor);
+	ns_mac(c, "mac", f->mac, f->mac_kind, f->mac_device, f->mac_vendor);
 	if (ns_set(f->base_tor) || ns_set(f->base_mac)) {
-		char v[CARD_TEXT] = "";
-		if (ns_set(f->base_mac_vendor))
-			netmap_name(f->base_mac_vendor, v, sizeof(v));
+		char v[CARD_TEXT];
+		netmap_mac_as(f->base_mac_device, f->base_mac_vendor, v, sizeof(v));
 		ns_add(c, "base: tor %s, mac %s%s%s%s",
 		       ns_set(f->base_tor) ? f->base_tor : "-",
 		       ns_set(f->base_mac) ? f->base_mac : "-", v[0] ? " (" : "", v,

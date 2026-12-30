@@ -71,6 +71,9 @@ static int model_stage_iface(struct model *m, const char *line) {
 	      sizeof(f->base_mac_vendor));
 	field(line, "ssid-safe", f->ssid_safe, sizeof(f->ssid_safe));
 	field(line, "ssid-marks", f->ssid_marks, sizeof(f->ssid_marks));
+	field(line, "mac-device", f->mac_device, sizeof(f->mac_device));
+	field(line, "base-mac-device", f->base_mac_device,
+	      sizeof(f->base_mac_device));
 	f->signal = model_num(line, "signal", 0);
 	f->bars = model_num(line, "bars", -1);
 	f->channel = model_num(line, "channel", 0);
@@ -151,6 +154,8 @@ static void model_prof(struct m_prof *p, const char *line) {
 	field(line, "tor", p->tor, sizeof(p->tor));
 	field(line, "autoconnect", p->autoconnect, sizeof(p->autoconnect));
 	field(line, "trusted", p->trusted, sizeof(p->trusted));
+	field(line, "mac-device", p->mac_device, sizeof(p->mac_device));
+	field(line, "mac-vendor", p->mac_vendor, sizeof(p->mac_vendor));
 }
 
 void model_detail_line(struct m_detail *d, const char *line) {
@@ -211,6 +216,24 @@ static int model_base_line(struct model *m, const char *line) {
 		return 0;
 	model_detail_line(&m->stage_base[m->nstage_bases++], line);
 	return 0;
+}
+
+static int model_vendor_line(struct model *m, const char *line) {
+	if (model_head(m) != REQ_VENDORS || m->nstage_vendors == MODEL_VENDORS)
+		return 0;
+	struct m_vendor *v = &m->stage_vendor[m->nstage_vendors];
+	memset(v, 0, sizeof(*v));
+	if (proto_word(line, 1, v->name, sizeof(v->name)) < 0)
+		return 0;
+	field(line, "devices", v->devices, sizeof(v->devices));
+	v->prefixes = model_num(line, "prefixes", 0);
+	m->nstage_vendors++;
+	return 0;
+}
+
+static int model_vendor_cmp(const void *x, const void *y) {
+	return strcmp(((const struct m_vendor *)x)->name,
+	              ((const struct m_vendor *)y)->name);
 }
 
 static int model_renamed(struct model *m, const char *line, int from) {
@@ -325,12 +348,21 @@ static int model_answer(struct model *m, const char *line) {
 		m->nbase = m->nstage_bases;
 		changed |= MODEL_BASE_CHANGED;
 	}
+	if (r == REQ_VENDORS && ok) {
+		memcpy(m->vendors, m->stage_vendor,
+		       (size_t)m->nstage_vendors * sizeof(*m->vendors));
+		m->nvendor = m->nstage_vendors;
+		qsort(m->vendors, (size_t)m->nvendor, sizeof(*m->vendors),
+		      model_vendor_cmp);
+		changed |= MODEL_VENDORS_CHANGED;
+	}
 	if (r == REQ_FINGERPRINT && ok)
 		changed |= MODEL_FINGERPRINT;
 	if (r == REQ_AIRPLANE && ok)
 		changed |= MODEL_STATUS_STALE;
 	m->nstage = m->nstage_nets = m->nstage_scans = m->nstage_profs = 0;
 	m->nstage_keys = m->nstage_bases = m->has_stage_detail = 0;
+	m->nstage_vendors = 0;
 	m->answered = r;
 	return changed | (ok ? 0 : MODEL_FAILED);
 }
@@ -385,6 +417,8 @@ int model_line(struct model *m, const char *line) {
 		return model_key_line(m, line);
 	if (proto_is(line, "base"))
 		return model_base_line(m, line);
+	if (proto_is(line, "vendor"))
+		return model_vendor_line(m, line);
 	if (proto_is(line, "renamed"))
 		return model_renamed(m, line, 1);
 	if (proto_is(line, "fingerprint")) {
@@ -406,6 +440,7 @@ void model_offline(struct model *m) {
 	m->npending = 0;
 	m->nstage = m->nstage_nets = m->nstage_scans = m->nstage_profs = 0;
 	m->nstage_keys = m->nstage_bases = m->has_stage_detail = 0;
+	m->nstage_vendors = 0;
 	m->nal = 0;
 	model_tor_reset(m);
 	model_rule_reset(m);
@@ -455,4 +490,23 @@ const char *model_kv(const struct m_detail *d, const char *key) {
 		if (!strcmp(d->kv[i].key, key))
 			return d->kv[i].value;
 	return "-";
+}
+
+const struct m_vendor *model_vendor(const struct model *m, const char *name) {
+	for (int i = 0; i < m->nvendor; i++)
+		if (!strcmp(m->vendors[i].name, name))
+			return &m->vendors[i];
+	return NULL;
+}
+
+int model_vendor_makes(const struct m_vendor *v, const char *device) {
+	size_t n = strlen(device);
+	for (const char *p = v->devices; *p;) {
+		size_t len = strcspn(p, ",");
+		if (len == n && !strncmp(p, device, n))
+			return 1;
+		p += len;
+		p += *p == ',';
+	}
+	return 0;
 }

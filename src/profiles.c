@@ -99,7 +99,27 @@ static int pf_secret(const struct m_key *k) {
 	return !strcmp(k->free, "secret");
 }
 
+static int pf_mac_only(const char *key) {
+	return !strcmp(key, "mac-device") || !strcmp(key, "mac-vendor");
+}
+
+static int pf_mac_free(const struct draft *d) {
+	const char *v = profiles_value(d, "mac");
+	return !strcmp(v, "random") || !strcmp(v, "stable");
+}
+
+static int pf_dropped(const struct draft *d, const char *key) {
+	return pf_mac_only(key) && !pf_mac_free(d);
+}
+
+static void pf_raw(const char *v, char *out, size_t size) {
+	if (!strcmp(v, "-") || proto_decode(v, out, size) < 0)
+		snprintf(out, size, "-");
+}
+
 static int pf_shown(const struct draft *d, const struct m_key *k) {
+	if (pf_mac_only(k->name))
+		return pf_mac_free(d);
 	if (pf_secret(k))
 		return d->pass_set ||
 		       (strcmp(profiles_value(d, k->name), "-") && !d->pass_drop) ||
@@ -108,22 +128,30 @@ static int pf_shown(const struct draft *d, const struct m_key *k) {
 	       strcmp(pf_orig(d, k->name), "-") || pf_extra(d, k->name);
 }
 
+static int pf_erow(struct erow *rows, int n, int max, const struct m_key *k) {
+	if (!k || n >= max)
+		return n;
+	rows[n] = (struct erow){ER_KEY, k, ""};
+	snprintf(rows[n].key, sizeof(rows[n].key), "%s", k->name);
+	return n + 1;
+}
+
 int profiles_erows(const struct app *a, struct erow *rows, int max) {
 	const struct draft *d = &a->prof.d;
 	const char *file = profiles_file(d);
 	int n = 0, missing = 0;
 	for (int i = 0; i < a->m.nkey; i++) {
 		const struct m_key *k = &a->m.keys[i];
-		if (strcmp(k->file, file))
+		if (strcmp(k->file, file) || pf_mac_only(k->name))
 			continue;
 		if (!pf_shown(d, k)) {
 			missing++;
 			continue;
 		}
-		if (n < max) {
-			rows[n] = (struct erow){ER_KEY, k, ""};
-			snprintf(rows[n].key, sizeof(rows[n].key), "%s", k->name);
-			n++;
+		n = pf_erow(rows, n, max, k);
+		if (!strcmp(k->name, "mac") && pf_mac_free(d)) {
+			n = pf_erow(rows, n, max, model_key(&a->m, file, "mac-device"));
+			n = pf_erow(rows, n, max, model_key(&a->m, file, "mac-vendor"));
 		}
 	}
 	if (missing && n < max)
@@ -141,6 +169,43 @@ static int pf_split(const char *list, char (*opts)[MODEL_VALUE], int n,
 		p += len;
 		p += *p == ',';
 	}
+	return n;
+}
+
+int profiles_listed(const struct erow *r) {
+	return r->kind == ER_KEY && !strcmp(r->k->free, "vendor");
+}
+
+static int pf_add(char (*opts)[MODEL_VALUE], int n, int max, const char *s) {
+	if (n < max)
+		snprintf(opts[n++], MODEL_VALUE, "%s", s);
+	return n;
+}
+
+static int pf_vendors(const struct app *a, const struct m_key *k,
+                      char (*opts)[MODEL_VALUE], int max) {
+	char dev[MODEL_NAME];
+	int n = pf_add(opts, 0, max, OPT_PRIVATE);
+	pf_raw(profiles_value(&a->prof.d, "mac-device"), dev, sizeof(dev));
+	for (int i = 0; i < a->m.nvendor; i++) {
+		const struct m_vendor *v = &a->m.vendors[i];
+		if (strcmp(v->name, OPT_PRIVATE) &&
+		    (!strcmp(dev, "-") || model_vendor_makes(v, dev)))
+			n = pf_add(opts, n, max, v->name);
+	}
+	if (!a->m.nvendor) {
+		int got = pf_split(k->values, opts, n, max);
+		for (int i = n; i < got; i++)
+			if (strcmp(opts[i], OPT_PRIVATE)) {
+				if (i != n)
+					memcpy(opts[n], opts[i], MODEL_VALUE);
+				n++;
+			}
+		if (strcmp(k->free, "-"))
+			n = pf_add(opts, n, max, OPT_OTHER);
+	}
+	if (!k->required)
+		n = pf_add(opts, n, max, OPT_UNSET);
 	return n;
 }
 
@@ -170,11 +235,14 @@ int profiles_options(const struct app *a, const struct erow *r,
 	if (r->kind == ER_ADD) {
 		for (int i = 0; i < a->m.nkey && n < max; i++) {
 			const struct m_key *k = &a->m.keys[i];
-			if (!strcmp(k->file, profiles_file(d)) && !pf_shown(d, k))
+			if (!strcmp(k->file, profiles_file(d)) && !pf_shown(d, k) &&
+			    !pf_mac_only(k->name))
 				snprintf(opts[n++], MODEL_VALUE, "%s", k->name);
 		}
 		return n;
 	}
+	if (profiles_listed(r))
+		return pf_vendors(a, r->k, opts, max);
 	n = pf_split(r->k->values, opts, n, max);
 	if (strcmp(r->k->free, "-") && n && n < max)
 		snprintf(opts[n++], MODEL_VALUE, "%s", OPT_OTHER);
@@ -272,7 +340,7 @@ static int pf_base_line(struct app *a, char *line, size_t size) {
 	size_t n = (size_t)snprintf(line, size, "base\nset\n%s", d->target);
 	for (int i = 0; i < d->n; i++) {
 		char raw[MODEL_VALUE], text[PROF_MSG];
-		if (!strcmp(d->kv[i].value, "-"))
+		if (!strcmp(d->kv[i].value, "-") || pf_dropped(d, d->kv[i].key))
 			continue;
 		if (proto_decode(d->kv[i].value, raw, sizeof(raw)) < 0 ||
 		    pf_control(raw)) {
@@ -342,7 +410,8 @@ static void pf_save(struct app *a, struct acts *out) {
 		n = (size_t)snprintf(line, sizeof(line), "PROFILE-SET %s", d->target);
 	for (int i = 0; i < d->n && !r; i++) {
 		const struct m_key *k = model_key(&a->m, "profile", d->kv[i].key);
-		if (!strcmp(d->kv[i].value, "-") || (k && pf_secret(k)))
+		if (!strcmp(d->kv[i].value, "-") || (k && pf_secret(k)) ||
+		    pf_dropped(d, d->kv[i].key))
 			continue;
 		r = pf_pair(line, sizeof(line), &n, ' ', d->kv[i].key, d->kv[i].value);
 	}
@@ -498,6 +567,14 @@ static void pf_enter_row(struct app *a, const struct erow *r,
 		pf_fingerprint(a, out);
 		return;
 	}
+	if (profiles_listed(r)) {
+		char opts[PROF_OPTIONS][MODEL_VALUE];
+		int n = profiles_options(a, r, opts, PROF_OPTIONS);
+		int cur = profiles_choice(a, r, opts, n);
+		d->choice = cur < 0 ? 0 : cur;
+		d->mode = n ? EM_LIST : EM_NONE;
+		return;
+	}
 	if (pf_secret(r->k) || !strcmp(r->k->values, "-")) {
 		pf_begin_text(d, r->k);
 		return;
@@ -530,6 +607,19 @@ static void pf_commit_text(struct draft *d, const struct m_key *k) {
 	d->mode = EM_NONE;
 }
 
+static void pf_fit_vendor(struct app *a) {
+	struct draft *d = &a->prof.d;
+	char dev[MODEL_NAME], ven[MODEL_NAME], text[PROF_MSG];
+	pf_raw(profiles_value(d, "mac-device"), dev, sizeof(dev));
+	pf_raw(profiles_value(d, "mac-vendor"), ven, sizeof(ven));
+	const struct m_vendor *v = model_vendor(&a->m, ven);
+	if (!strcmp(dev, "-") || !v || model_vendor_makes(v, dev))
+		return;
+	pf_set(d, "mac-vendor", "-");
+	snprintf(text, sizeof(text), "%s makes no %s: mac-vendor unset", ven, dev);
+	pf_msg(a, 0, text);
+}
+
 static void pf_pick(struct app *a, const struct erow *r, const char *opt) {
 	struct draft *d = &a->prof.d;
 	if (r->kind == ER_ADD) {
@@ -556,6 +646,15 @@ static void pf_pick(struct app *a, const struct erow *r, const char *opt) {
 			pf_set(d, r->k->name, !strcmp(opt, "*") ? "*" : enc);
 	}
 	d->mode = EM_NONE;
+	if (!strcmp(r->k->name, "mac-device"))
+		pf_fit_vendor(a);
+}
+
+static void pf_close_list(struct draft *d) {
+	if (d->mode != EM_LIST)
+		return;
+	d->mode = EM_NONE;
+	d->choice = 0;
 }
 
 static void pf_editor_key(struct app *a, const struct key *k,
@@ -593,6 +692,23 @@ static void pf_editor_key(struct app *a, const struct key *k,
 	}
 	if (k->type == KEY_RELEASE)
 		return;
+	if (d->mode == EM_LIST && r && profiles_listed(r)) {
+		char opts[PROF_OPTIONS][MODEL_VALUE];
+		int no = profiles_options(a, r, opts, PROF_OPTIONS), mv = pf_moves(k);
+		if (mv) {
+			d->choice += mv;
+			pf_clamp(&d->choice, no);
+		} else if (k->code == KEY_ESC) {
+			pf_close_list(d);
+		} else if (k->code == KEY_ENTER && no) {
+			pf_clamp(&d->choice, no);
+			int c = d->choice;
+			pf_close_list(d);
+			pf_pick(a, r, opts[c]);
+		}
+		return;
+	}
+	pf_close_list(d);
 	if (k->code == 's' && k->mods == MOD_CTRL) {
 		d->warned = 0;
 		if (a->sudo_busy)
@@ -627,7 +743,7 @@ static void pf_editor_key(struct app *a, const struct key *k,
 	} else if (side && r && r->kind == ER_KEY && profiles_binary(r->k)) {
 		pf_flip(d, r->k);
 	} else if (side && r &&
-	           (r->kind == ER_ADD ||
+	           (r->kind == ER_ADD || profiles_listed(r) ||
 	            (strcmp(r->k->values, "-") && !pf_secret(r->k)))) {
 		pf_step(a, r, side, 0);
 	} else if (k->code == KEY_ENTER && r) {
@@ -812,6 +928,7 @@ void profiles_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
 			return;
 		if (d->mode == EM_TEXT && d->row < n && rows[d->row].kind == ER_KEY)
 			pf_commit_text(d, rows[d->row].k);
+		pf_close_list(d);
 		d->row = row;
 		d->warned = 0;
 		const struct erow *r = &rows[row];
@@ -820,7 +937,7 @@ void profiles_click(struct app *a, enum zone_kind kind, int ref, int64_t now,
 			int no = profiles_options(a, r, opts, PROF_OPTIONS);
 			if (ref % PROF_OPTIONS < no)
 				pf_pick(a, r, opts[ref % PROF_OPTIONS]);
-		} else if (kind == ZONE_TOGGLE ||
+		} else if (kind == ZONE_TOGGLE || profiles_listed(r) ||
 		           (r->kind == ER_KEY && !strcmp(r->k->values, "-"))) {
 			profiles_key(a, &enter, now, out);
 		}

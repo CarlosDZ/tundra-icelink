@@ -266,6 +266,37 @@ int main(void) {
 	          find_row("base: tor on, mac random") >= 0 &&
 	          find_row("  searching") >= 0,
 	      "the interface: its mac, its base, and the search networkd says");
+	const char *const classed[] = {
+	    "iface wlp3s0 state connected profile 500-cafe address 10.80.0.119/24 "
+	    "trusted no override - alert - ssid Cafe bssid 02:00:00:00:01:00 radio "
+	    "on kind wifi mac 3c:22:fb:01:02:03 mac-kind random mac-vendor apple "
+	    "base-tor - base-mac random base-mac-vendor garmin ssid-safe Cafe "
+	    "ssid-marks - mac-device phone base-mac-device watch",
+	    "OK", NULL};
+	model_sent(&a.m, REQ_STATUS);
+	for (int i = 0; classed[i]; i++)
+		app_line(&a, classed[i], 1000, &out);
+	scene_build(&sc, &a, 62000);
+	CHECK(find_row("mac 3c:22:fb:01:02:03 random (phone \xc2\xb7 apple)") >=
+	              0 &&
+	          find_row("base: tor -, mac random (watch \xc2\xb7 garmin)") >= 0,
+	      "the class and the vendor of the mac and of its base");
+	const char *const private[] = {
+	    "iface wlp3s0 state connected profile 500-cafe address 10.80.0.119/24 "
+	    "trusted no override - alert - ssid Cafe bssid 02:00:00:00:01:00 radio "
+	    "on kind wifi mac 3e:22:fb:01:02:03 mac-kind stable mac-vendor private "
+	    "base-tor - base-mac - base-mac-vendor - ssid-safe Cafe ssid-marks - "
+	    "mac-device - base-mac-device -",
+	    "OK", NULL};
+	model_sent(&a.m, REQ_STATUS);
+	for (int i = 0; private[i]; i++)
+		app_line(&a, private[i], 1000, &out);
+	scene_build(&sc, &a, 62000);
+	CHECK(find_row("mac 3e:22:fb:01:02:03 stable (private)") >= 0,
+	      "a private one says so");
+	model_sent(&a.m, REQ_STATUS);
+	for (int i = 0; rich[i]; i++)
+		app_line(&a, rich[i], 1000, &out);
 	snprintf(a.net.cur, sizeof(a.net.cur), "n:wlp3s0");
 	scene_build(&sc, &a, 62000);
 	r = find_row("suspicious name [mixed]");

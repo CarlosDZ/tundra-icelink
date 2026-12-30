@@ -325,7 +325,8 @@ void network_changed(struct app *a, int changed, int64_t now,
 		nw_cmd(out, REQ_OTHER, "CONNECT", m->created, a->net.connect_if);
 		a->net.connect_if[0] = '\0';
 	}
-	if ((changed & MODEL_FAILED) && m->answered != REQ_TOR) {
+	if ((changed & MODEL_FAILED) && m->answered != REQ_TOR &&
+	    m->answered != REQ_VENDORS) {
 		if (m->answered == REQ_NEW)
 			a->net.connect_if[0] = '\0';
 		if (a->sec == SEC_NETWORK)

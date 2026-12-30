@@ -1,9 +1,9 @@
 > SUBSCRIBE
 OK
 > PROFILES
-profile 100-casa interface enp8s0 autoconnect yes trusted yes ssid - security - mac - tor -
-profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac - tor -
-profile 510-cafe interface wlp3s0 autoconnect no trusted no ssid cafe%202 security wpa2 mac - tor -
+profile 100-casa interface enp8s0 autoconnect yes trusted yes ssid - security - mac - tor - mac-device - mac-vendor -
+profile 500-cafe interface wlp3s0 autoconnect yes trusted no ssid cafe security wpa2 mac - tor - mac-device - mac-vendor -
+profile 510-cafe interface wlp3s0 autoconnect no trusted no ssid cafe%202 security wpa2 mac - tor - mac-device - mac-vendor -
 profile roto invalid key dns -- line 6: invalid dns: x
 OK
 > NETWORKS

@@ -235,14 +235,18 @@ concept Network {
 }
 
 concept Profiles {
-	keys = profiles keys editor save
+	keys = profiles keys editor save mac vendor device
 	text = "j and k move, Enter edits, n makes one, r renames, m gives it a
 	number, J and K move it down and up, x twice deletes it. The base of
 	each interface goes after them, marked root.
 
 	In the editor, j and k move, Enter changes the row, Ctrl+S saves and Esc
 	with changes asks before dropping them. A refusal shows next to its
-	row."
+	row.
+
+	With mac random or stable, mac-device is the kind of device the address
+	passes for, and mac-vendor its maker, from a list that Enter opens:
+	private, the address phones use today, then the makers of that kind."
 }
 
 concept Tor {

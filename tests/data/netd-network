@@ -4,7 +4,7 @@ OK
 OK
 > STATUS
 iface enp8s0 state connected profile 100-casa address 10.79.0.100/24 trusted yes override - alert - ssid - bssid - radio -
-iface wlp3s0 state connected profile 500-cafe address 10.80.0.119/24 trusted no override - alert - ssid cafe bssid 02:00:00:00:01:00 radio on
+iface wlp3s0 state connected profile 500-cafe address 10.80.0.119/24 trusted no override - alert - ssid cafe bssid 02:00:00:00:01:00 radio on kind wifi mac 3c:22:fb:01:02:03 mac-kind random mac-vendor apple base-tor - base-mac random base-mac-vendor private ssid-safe cafe ssid-marks - mac-device phone base-mac-device -
 OK
 > NETWORKS
 scan wlp3s0 age 12
@@ -29,4 +29,58 @@ OK
 > DISCONNECT enp8s0
 OK
 > AIRPLANE on
+OK
+> VENDORS
+vendor intel devices laptop prefixes 682
+vendor realtek devices laptop prefixes 2
+vendor qualcomm devices laptop,phone prefixes 8
+vendor mediatek devices laptop,phone,tv prefixes 4
+vendor broadcom devices laptop prefixes 31
+vendor azurewave devices laptop prefixes 82
+vendor liteon devices laptop prefixes 71
+vendor foxconn devices laptop prefixes 155
+vendor murata devices laptop,phone prefixes 76
+vendor usi devices laptop prefixes 23
+vendor lenovo devices laptop,tablet prefixes 59
+vendor dell devices laptop prefixes 184
+vendor hp devices laptop,printer prefixes 194
+vendor asus devices laptop,tablet prefixes 93
+vendor acer devices laptop prefixes 3
+vendor msi devices laptop prefixes 25
+vendor gigabyte devices laptop prefixes 26
+vendor apple devices laptop,phone,tablet,watch,tv,speaker prefixes 1553
+vendor microsoft devices laptop,tablet,console prefixes 117
+vendor samsung devices laptop,phone,tablet,watch,tv prefixes 901
+vendor huawei devices laptop,phone,tablet,watch prefixes 2067
+vendor honor devices phone,tablet,watch prefixes 64
+vendor xiaomi devices phone,tablet,watch,tv prefixes 338
+vendor google devices phone,watch,tv,speaker prefixes 110
+vendor fitbit devices watch prefixes 5
+vendor garmin devices watch prefixes 15
+vendor huami devices watch prefixes 3
+vendor oneplus devices phone prefixes 21
+vendor oppo devices phone prefixes 188
+vendor vivo devices phone prefixes 168
+vendor realme devices phone prefixes 62
+vendor motorola devices phone prefixes 145
+vendor sony devices phone,tv,console prefixes 137
+vendor hmd devices phone prefixes 31
+vendor zte devices phone prefixes 499
+vendor lg devices tv prefixes 88
+vendor nintendo devices console prefixes 110
+vendor valve devices console prefixes 1
+vendor canon devices printer prefixes 27
+vendor epson devices printer prefixes 22
+vendor brother devices printer prefixes 7
+vendor kyocera devices printer prefixes 11
+vendor lexmark devices printer prefixes 5
+vendor ricoh devices printer prefixes 4
+vendor xerox devices printer prefixes 3
+vendor tcl devices phone,tv prefixes 73
+vendor hisense devices tv prefixes 17
+vendor tpvision devices tv prefixes 4
+vendor roku devices tv prefixes 30
+vendor amazon devices tablet,tv,speaker prefixes 202
+vendor sonos devices speaker prefixes 16
+vendor bose devices speaker prefixes 14
 OK

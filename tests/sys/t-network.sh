@@ -70,4 +70,10 @@ check "$(printf '%s\n' "$screen" | grep -c 'made by docker (deduced)')" 1 \
 	"and who made them"
 check "$(printf '%s\n' "$screen" | grep -c 'enp8s0')" 0 \
 	"the plain ones are not virtual"
+
+screen=$(tui wait 'keys 1' wait 'keys j' wait show)
+check "$(printf '%s\n' "$screen" | grep -c 'mac 3c:22:fb:01:02:03 random (phone · apple)')" 1 \
+	"the card says the class and the vendor of the mac"
+check "$(printf '%s\n' "$screen" | grep -c 'base: tor -, mac random (private)')" 1 \
+	"and of its base"
 exit $fail

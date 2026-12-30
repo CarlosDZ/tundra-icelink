@@ -26,6 +26,16 @@ void netmap_name(const char *enc, char *out, size_t size) {
 	out[n] = '\0';
 }
 
+void netmap_mac_as(const char *device, const char *vendor, char *out,
+                   size_t size) {
+	char v[MODEL_VALUE] = "";
+	int dev = device[0] && strcmp(device, "-");
+	if (vendor[0] && strcmp(vendor, "-") && strcmp(vendor, "any"))
+		netmap_name(vendor, v, sizeof(v));
+	snprintf(out, size, "%s%s%s", dev ? device : "",
+	         dev && v[0] ? " \xc2\xb7 " : "", v);
+}
+
 int netmap_level(int dbm) {
 	return dbm >= -55 ? 4 : dbm >= -67 ? 3 : dbm >= -75 ? 2 : 1;
 }

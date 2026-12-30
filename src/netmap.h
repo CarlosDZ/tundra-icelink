@@ -49,6 +49,8 @@ void netmap_build(const struct netmap_in *in, struct netmap *map);
 int netmap_find(const struct netmap *map, const char *key);
 int netmap_near(const struct netmap *map, int row, int x);
 void netmap_name(const char *enc, char *out, size_t size);
+void netmap_mac_as(const char *device, const char *vendor, char *out,
+                   size_t size);
 int netmap_level(int dbm);
 void netmap_marks(const char *marks, char *out, size_t size);
 void netmap_ssid(const char *safe, const char *raw, char *out, size_t size);
